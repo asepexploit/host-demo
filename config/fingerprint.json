@@ -1,0 +1,71 @@
+{
+  "_comment": "Konfigurasi konteks browser yang REALISTIS dan KONSISTEN. Bukan fake — ini hanya parameter yang diset lewat Playwright context API agar terlihat natural. Nilai yang tidak diset akan mengikuti default browser asli.",
+
+  "profiles": {
+    "windows_chrome_id": {
+      "_description": "Windows 10 user di Indonesia, bahasa Inggris + Indonesia",
+      "viewport": { "width": 1366, "height": 768 },
+      "screen": { "width": 1366, "height": 768 },
+      "device_scale_factor": 1.0,
+      "locale": "en-US",
+      "timezone": "Asia/Jakarta",
+      "color_scheme": "light",
+      "args": [
+        "--disable-blink-features=AutomationControlled",
+        "--disable-features=AutomationControlled",
+        "--lang=en-US,en,id"
+      ]
+    },
+    "windows_chrome_id_hd": {
+      "_description": "Windows 10 user di Indonesia, layar Full HD",
+      "viewport": { "width": 1920, "height": 1080 },
+      "screen": { "width": 1920, "height": 1080 },
+      "device_scale_factor": 1.0,
+      "locale": "en-US",
+      "timezone": "Asia/Jakarta",
+      "color_scheme": "light",
+      "args": [
+        "--disable-blink-features=AutomationControlled",
+        "--disable-features=AutomationControlled",
+        "--lang=en-US,en,id"
+      ]
+    }
+  },
+
+  "active_profile": "windows_chrome_id",
+
+  "stealth": {
+    "_comment": "Konfigurasi playwright-stealth v2. true = evasion aktif. Override hanya diisi jika perlu mencocokkan dengan konteks.",
+    "evasions": {
+      "chrome_app": true,
+      "chrome_csi": true,
+      "chrome_load_times": true,
+      "chrome_runtime": true,
+      "hairline": true,
+      "iframe_content_window": true,
+      "media_codecs": true,
+      "navigator_hardware_concurrency": true,
+      "navigator_languages": true,
+      "navigator_permissions": true,
+      "navigator_platform": true,
+      "navigator_plugins": true,
+      "navigator_user_agent": true,
+      "navigator_user_agent_data": true,
+      "navigator_vendor": true,
+      "navigator_webdriver": true,
+      "error_prototype": true,
+      "sec_ch_ua": true,
+      "webgl_vendor": true
+    },
+    "overrides": {
+      "_comment": "Hanya isi override jika perlu. null = biarkan browser pakai nilai asli. Jangan fake — override hanya untuk konsistensi dengan locale/timezone di atas.",
+      "navigator_languages_override": ["en-US", "en", "id"],
+      "navigator_vendor_override": null,
+      "navigator_platform_override": null,
+      "navigator_user_agent_override": null,
+      "webgl_vendor_override": null,
+      "webgl_renderer_override": null,
+      "sec_ch_ua_override": null
+    }
+  }
+}
