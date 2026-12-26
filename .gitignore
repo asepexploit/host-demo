@@ -6,3 +6,10 @@ __pycache__/
 # bisa berisi domain/data pihak ketiga sebenarnya) - SENGAJA local-only,
 # JANGAN pernah dipush ke GitHub. Lihat PROSES.md.
 random/contoh/
+
+# host_formatted.txt (target/) berisi domain+url hosting NYATA - sejak
+# ada sync otomatis dari Tabel Data Host MDCP (lihat
+# app/host_formatted_sync.py), isinya auto-berubah terus dan sumber
+# aslinya sudah di MDCP, jadi SENGAJA local-only juga, tidak perlu
+# (dan tidak boleh) ikut tertrack git lagi. Lihat PROSES.md.
+target/logs/host_formatted.txt
