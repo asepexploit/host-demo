@@ -224,21 +224,21 @@ class DashboardVerifier:
         """Lapis 1: link WHMCS klasik (`a[href*='action=services']` /
         'action=domains') - paling akurat untuk WHMCS standar karena
         independen dari bahasa/terjemahan judul tile-nya."""
+        # "div[class*='col...']" SENGAJA DIHAPUS dari daftar di bawah -
+        # 2x kejadian nyata selector itu salah tangkap container yang
+        # kelewat BESAR (bukan 1 tile spesifik): pertama "grid-cols-2"
+        # (util grid Tailwind, pembungkus SELURUH grid), lalu "col-"
+        # ternyata JUGA kena "xl:col-span-8" (util lebar kolom Tailwind,
+        # nempel di section/widget BESAR lain di halaman yang sama -
+        # bukan tile kecil). Substring match ke util class grid modern
+        # terlalu riskan dipakai buat nebak "1 tile = 1 div pembungkus"
+        # - lapis 2 (_stat_via_tile_scan di bawah) sudah cukup akurat
+        # jadi fallback-nya, tanpa perlu heuristik ini sama sekali.
         container = None
         for sel in (
             f"a.tile[href*='{href_key}']",
             f".tile:has(a[href*='{href_key}'])",
             f".service-section:has(a[href*='{href_key}'])",
-            # "col-" (bukan cuma "col") - WAJIB biar tidak kesandung util
-            # class grid modern "grid-cols-2"/"md:grid-cols-3" (Tailwind) yang
-            # nempel di DIV PEMBUNGKUS SELURUH grid tile (bukan 1 tile
-            # spesifik) - kalau match, container jadi kelewat besar (seluruh
-            # grid, bukan tile Services/Domains sendiri), hasil stat jadi 0
-            # ngasal karena ".stat"/".title" fallback di bawah tidak ketemu
-            # di container sebesar itu. "col-" (titik dua) masih cocok ke
-            # Bootstrap "col-md-3"/"col-span-2" (tile individual) karena
-            # "cols-" (util grid modern) tidak punya "col-" tepat berurutan.
-            f"div[class*='col-']:has(a[href*='{href_key}'])",
         ):
             loc = self.page.locator(sel)
             try:
@@ -278,6 +278,21 @@ class DashboardVerifier:
         except Exception:
             return None
 
+        # Simpan "kandidat lemah" (title cocok TAPI tidak ketemu angka stat
+        # apa pun di dalamnya) - JANGAN langsung dipakai begitu ketemu 1x.
+        # _TILE_SELECTOR & keyword judulnya sengaja luas (match "product"/
+        # "produk" dkk sebagai sinonim "service"), jadi di halaman yang
+        # juga punya konten promosi/marketing (mis. kartu CTA "Browse
+        # Products" tanpa angka apa pun), tile PROMOSI itu bisa KEBETULAN
+        # cocok judulnya DULUAN (urutan DOM) sebelum tile STAT ASLI
+        # ("Services" beneran, isinya angka). Kalau tile pertama yang
+        # cocok judul langsung dipakai apa adanya, hasilnya 0 PALSU -
+        # padahal tile asli di bawahnya punya angka jelas. Jadi: tile
+        # tanpa angka SAMA SEKALI di-skip dulu (coba tile lain), 0 cuma
+        # dipakai sebagai jalan terakhir kalau SELURUH tile yang judulnya
+        # cocok memang tidak ada satu pun yang punya angka.
+        fallback_zero = False
+
         for i in range(tile_count):
             tile = tiles.nth(i)
             try:
@@ -310,15 +325,25 @@ class DashboardVerifier:
             try:
                 stat_el = tile.locator(self._STAT_SELECTOR)
                 if await stat_el.count() == 0:
-                    return _extract_int(title_text) or 0
+                    title_digit = _extract_int(title_text)
+                    if title_digit is not None:
+                        return title_digit
+                    fallback_zero = True
+                    continue
                 stat_text = (await stat_el.first.text_content() or "").strip()
             except Exception:
-                return _extract_int(title_text) or 0
+                fallback_zero = True
+                continue
 
             digits = _extract_int(stat_text)
-            return digits if digits is not None else (_extract_int(title_text) or 0)
+            if digits is not None:
+                return digits
+            title_digit = _extract_int(title_text)
+            if title_digit is not None:
+                return title_digit
+            fallback_zero = True
 
-        return None
+        return 0 if fallback_zero else None
 
     async def _modern_card_label(self, card) -> str:
         for sel in self._MODERN_LABEL_SELECTORS:
