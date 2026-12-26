@@ -424,7 +424,7 @@ TILE_SELECTOR = (
     # sendiri - kalau tile-nya se-wrapper terluar, badge itu ikut ke-scan
     # jadi stat match dan KETUKAR sama angka statistik aslinya.
     ".client__area__proforomance__box__body, "
-    ".quick-btn, .homepage-feat, .dashboard-tile"
+    ".quick-btn, .homepage-feat, .dashboard-tile, .cloud-metric-card"
 )
 STAT_SELECTOR = (
     r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, "
@@ -439,7 +439,8 @@ STAT_SELECTOR = (
     # saat dievaluasi via tile.locator(...), tile itu SENDIRI sudah
     # ".dashboard-tile", prefix itu akan minta ancestor ".dashboard-tile"
     # LAGI di dalam scope-nya (tidak pernah ada), jadi tidak akan match.
-    r"h1.timer"
+    r"h1.timer, "
+    r".cloud-metric-value"
 )
 TITLE_SELECTOR = (
     r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, "
@@ -453,7 +454,8 @@ TITLE_SELECTOR = (
     # .content p" - selector itu PERLU ancestor ".dashboard-tile" LAGI di
     # dalam scope tile yang DIEVALUASI (tile itu sendiri sudah
     # ".dashboard-tile"), jadi tidak pernah match.
-    r"h1.timer ~ p"
+    r"h1.timer ~ p, "
+    r".cloud-metric-label"
 )
 # Layout WHMCS lain (mis. "Serviços 1 / Ativo 0") - judul & angka total
 # digabung di <h4>, angka yang BENERAN dipakai ada di baris "Ativo"/

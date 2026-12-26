@@ -220,12 +220,34 @@ fix per demo:
       ditemukan manual sebelumnya).
     - demo16: services=4, domains=1 (sesuai ground truth).
 
+**Update: demo9 juga FIXED** (user minta lanjut "demo 9 supportkan dong").
+Investigasi ulang ternyata demo9 TERNYATA bukan cuma tabel - ada tile
+biasa juga: `.cloud-metric-card` (wrapper) > `.cloud-metric-label`
+("Services"/"Domains") + `.cloud-metric-value` ("3"/"1"). Jauh lebih
+simpel dari rencana awal (hitung baris tabel + keputusan semantik status
+"Suspenso") - TIDAK PERLU layer baru sama sekali, cukup tambah 3 class
+yang DIVERIFIKASI unik (cek grep ke semua demo dulu) ke
+shared/selectors.py (TILE/TITLE/STAT_SELECTOR) SEPERTI biasa.
+
+PENTING: random/'s `verify()` pakai `config/dashboard.json` SENDIRI
+(bukan shared/selectors.py) untuk cek indikator awal - sempat lupa
+tambahkan `.cloud-metric-card`/`.cloud-metric-value`/`.cloud-metric-label`
+ke situ juga, ketahuan pas test random/ masih `detected=False` padahal
+target/ sudah benar. Sudah ditambahkan ke
+`random/config/dashboard.json` (indicators + stats), hasil sekarang
+SAMA PERSIS keduanya: demo9 services=3, domains=1.
+
 **Status akhir 29 demo setelah "sempurnakan semua":**
-22 benar presisi + 2 benar presisi BARU (demo11 services, demo13, demo16)
-= sebagian besar sudah akurat. Sisa yang MASIH belum didukung (dengan
-alasan jelas, bukan lupa): demo9 (table, butuh layer baru + keputusan
-semantik), demo26/27 (bukan dashboard asli, benar2 tidak relevan),
-demo28 (file tidak ada).
+24 dari 29 terbaca benar presisi (demo1-8, 10, 12, 14-15, 17-25, 29,
+example1, PLUS demo9/11/13/16 yang baru fixed sesi ini). Sisa yang MASIH
+belum didukung (dengan alasan jelas, bukan lupa):
+- demo26/27: bukan dashboard WHMCS asli (homepage marketing, stat
+  decorative) - sengaja tidak dipaksakan, bukan bug.
+- demo28: file HTML-nya memang tidak pernah ada (cuma folder asset).
+- demo11 domains: genuinely tidak ada tile Domains di command-bar-nya
+  (bukan gagal baca, memang tidak ada datanya) - services=3 sudah benar.
+- demo8 domains: genuinely tidak ada tile Domains sama sekali di panel
+  ini (cuma 3 tile: Services/Tickets/Invoices) - services=3 sudah benar.
 
 ## Keputusan terbuka / belum dijawab user
 - `contoh/` (29 demo HTML, ~55MB) masih belum diputuskan: commit permanen

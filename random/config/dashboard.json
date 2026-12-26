@@ -16,7 +16,8 @@
     ".quick-btn",
     ".homepage-feat",
     ".dashboard-tile",
-    ".client__area__proforomance__box__body"
+    ".client__area__proforomance__box__body",
+    ".cloud-metric-card"
   ],
   "stats": [
     "span.counter",
@@ -118,6 +119,8 @@
     "span.tabular-nums",
     "div.grid [data-slot='card']",
     ".grid-cols-1 [data-slot='card']",
-    ".text-3xl.font-bold"
+    ".text-3xl.font-bold",
+    ".cloud-metric-value",
+    ".cloud-metric-label"
   ]
 }
