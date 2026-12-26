@@ -318,12 +318,17 @@ Juga ditambah catatan banner singkat di `target/README.md` dan
 saat masih repo standalone (bagian clone/struktur-repo-GitHub-sendiri
 sudah tidak berlaku, bagian cara-jalankan-script masih berlaku).
 
-Status #3 di atas: BELUM dikerjakan, masih di bagian "Yang
-SENGAJA TIDAK dipaksa jadi shared" / "Keputusan terbuka" di bawah.
+**#3 - SELESAI (keputusan user)**: ditanya mau diapakan 2 repo lama
+(`host-random`, `otomation-host-main-v2`) di GitHub sekarang `host-demo`
+sudah jadi gabungannya - opsi yang ditawarkan: archive, biarkan apa
+adanya, tambah catatan doang, atau hapus permanen. User pilih **"biarkan
+apa adanya"** - kedua repo TETAP writable/aktif, TIDAK ada perubahan apa
+pun (tidak di-archive, tidak ditambah catatan). Masing-masing tetap
+punya branch `main-backup` dari sebelum sesi restrukturisasi ini mulai.
 
 ## Keputusan terbuka / belum dijawab user
-- `contoh/` (29 demo HTML, ~55MB) masih belum diputuskan: commit permanen
-  ke git sebagai regression set, atau tetap local-only? Perlu salinan ini
-  di `host-demo` juga kalau mau testing shared/dashboard.py jalan di sana.
-  SEMENTARA testing tetap pakai folder asli `host-random/contoh/` (belum
-  dihapus, masih ada di disk) sampai keputusan ini dibuat.
+
+(Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/
+dikerjakan, lihat bagian "Rapi-rapi struktur" di atas. `contoh/` sudah
+diputuskan: local-only, masuk `.gitignore`, TIDAK pernah dipush - lihat
+item #1.)
