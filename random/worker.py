@@ -4,6 +4,12 @@ import signal
 import sys
 import time
 
+# shared/ ada di root host-demo/ (sejajar dengan target/ dan random/) -
+# tambahkan ke sys.path supaya "from shared.xxx import yyy" (dipakai
+# modules/dashboard.py) bisa di-resolve walau script ini dijalankan
+# dengan cwd di dalam random/. Lihat PROSES.md.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from config import Settings, Account, UrlRandomRecorder
 from config.accounts import _parse_line
 from core import BrowserManager

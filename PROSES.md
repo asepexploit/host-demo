@@ -1,0 +1,170 @@
+# PROSES.md — Catatan progres restrukturisasi host-demo
+
+> File ini WAJIB diupdate tiap ada keputusan/langkah penting, supaya kalau
+> sesi kerja terputus, semua masih bisa dilanjutkan tanpa lupa konteks.
+
+## Latar belakang
+
+- Dulu ada 2 project terpisah (2 repo GitHub beda):
+  - `host-random` (branch `main`) — sistem "Mode Random", tiap baris akun
+    punya URL login sendiri-sendiri. Arsitektur: class-based, asyncio.
+  - `otomation-host-main-v2` (branch `master`) — sistem "Target". Arsitektur:
+    function-based, colorama print().
+- Masalah nyata yang kejadian berkali-kali sepanjang sesi sebelumnya: logic
+  deteksi dashboard (Services/Domains) DUPLIKAT di 2 tempat. Tiap fix bug
+  harus di-port manual ke 2 repo — rawan kelupaan salah satu.
+- Solusi yang disepakati user: gabung jadi 1 repo baru `host-demo` dengan
+  struktur folder:
+  ```
+  host-demo/
+  ├── target/   <- isi otomation-host-main-v2 (app/, checker.py, dll)
+  ├── random/   <- isi host-random (modules/, core/, main.py, dll)
+  └── shared/   <- logic deteksi yang SAMA dipakai keduanya (BARU, sedang dibuat)
+  ```
+
+## Yang SUDAH selesai
+
+1. ✅ Backup branch `main-backup` di-push ke `host-random` (commit `5d21a45`)
+   dan `otomation-host-main-v2` (commit `ca6ca92`) — titik aman sebelum
+   perombakan besar.
+2. ✅ Repo baru `host-demo` dibuat & di-push ke
+   `https://github.com/asepexploit/host-demo` (branch `main`), struktur:
+   - `target/` = hasil `git subtree split --prefix=target` dari
+     `otomation-host-main` (supaya tidak double-nested `target/target/`),
+     lalu `git subtree add` ke `host-demo/target` — histori commit asli
+     tetap ada.
+   - `random/` = hasil `git subtree add --prefix=random` dari `host-random`
+     branch `main` — histori commit asli tetap ada.
+   - Dicek: TIDAK ada `.env` atau file sensitif lain yang ikut ter-track.
+   - Force-push dilakukan (remote `host-demo` sebelumnya cuma ada 1 commit
+     auto README dari GitHub, tidak nyambung histori) — user sudah
+     konfirmasi via AskUserQuestion sebelum force push.
+3. ✅ (Dari sesi sebelumnya, SEBELUM repo digabung) Audit teliti 29 demo
+   WHMCS nyata di `host-random/contoh/` → banyak bug fix di
+   `modules/dashboard.py` (host-random) lalu di-port manual ke
+   `otomation-host-main/app/dashboard.py` + `app/selectors.py`. Detail
+   lengkap ada di commit message `5d21a45` dan `ca6ca92`.
+
+## Sedang dikerjakan SEKARANG
+
+**Tujuan:** bikin `host-demo/shared/` — modul Python berisi logic deteksi
+yang dipakai BERSAMA oleh `target/` dan `random/`, supaya tidak perlu lagi
+port manual 2x tiap ada fix.
+
+**Keputusan scoping** (supaya tidak kebablasan/resiko regresi):
+- Yang DIJADIKAN shared (stateless, cuma terima `page` Playwright +
+  selector/keyword sebagai parameter, TIDAK ada orchestration/retry logic):
+  1. **Dashboard stat detection** — `detect_dashboard_stats`, `DashboardStats`
+     (sudah `int | None`-safe, LIHAT sesi sebelumnya), `_find_tile_stat`,
+     `_detect_via_action_links`, `_detect_via_tile_scan`,
+     `_detect_via_modern_cards`, `has_generic_dashboard_stats`,
+     `_first_nonempty_text`, `_first_digit_text`, dkk. Ini paling matang &
+     sudah diuji ke 29 demo nyata — jadi dasar canonical implementation.
+     Sumber: `target/app/dashboard.py` (versi final sesi sebelumnya, SUDAH
+     `int | None`-safe) — diambil AS-IS jadi `shared/dashboard.py`.
+  2. **Block/challenge detection** — deteksi Cloudflare, 2FA, rate-limit
+     429. Sumber: `target/app/checker.py` punya versi lebih lengkap
+     (`_is_cloudflare_page`, `_is_two_factor_page`, `_is_rate_limited_page`,
+     `_get_block_reason`) dibanding `random/modules/login.py` +
+     `random/core/pipeline.py` (CF only + 2FA terpisah, tanpa 429 eksplisit)
+     — jadi `target` punya versi yang dipakai acuan.
+  3. **Selector/keyword constants** yang dipakai poin 1 & 2 di atas
+     (`TILE_SELECTOR`, `STAT_SELECTOR`, `TITLE_SELECTOR`,
+     `ACTIVE_STAT_SELECTOR`, `SERVICE_TITLE_KEYWORDS`,
+     `DOMAIN_TITLE_KEYWORDS`, `WHMCS_MODERN_*`, `CLOUDFLARE_*`, `TWO_FA_*`,
+     `RATE_LIMIT_*`, `USER_SELECTORS`, `PASS_SELECTORS`, `SUBMIT_SELECTORS`,
+     `ERROR_ALERTS`). Sumber: `target/app/selectors.py` (paling lengkap).
+
+- Yang SENGAJA TIDAK dipaksa jadi shared (biar tidak resiko regresi tanpa
+  testing budget yang cukup):
+  - Orchestration/retry logic login (`random/modules/login.py`'s
+    `LoginHandler` class dengan RETRY_COUNT vs `target/app/checker.py`'s
+    inline single-attempt flow) — gaya beda, logic bisnis beda, TETAP di
+    masing-masing sistem, tapi akan dipanggilkan ke primitive shared di atas.
+  - WHMCS admin-panel-specific constants (`WHMCS_USER_SELECTORS`,
+    `WHMCS_PANEL_INDICATORS`, dkk di `target/app/whmcs.py` /
+    `app/selectors.py`) — ini fitur KHUSUS `target` (cek admin panel
+    terpisah dari clientarea), `random` tidak ada fitur ini sama sekali.
+    TIDAK dipindah ke shared.
+  - `random`'s config JSON (`config/login.json`, `config/dashboard.json`)
+    — TETAP dipertahankan sebagai cara `random` override/extend selector
+    tanpa ubah kode. Tapi untuk LOGIC DETEKSI-nya (bukan sekadar daftar
+    selector), `random` akan import dari `shared/`.
+
+**Langkah teknis import antar-folder:**
+`shared/` adalah package top-level di root `host-demo/`, sejajar dengan
+`target/` dan `random/`. Supaya `target/datahost.py` (dijalankan dari dalam
+folder `target/`) dan `random/main.py` (dijalankan dari dalam folder
+`random/`) bisa `import shared`, masing-masing entry point ditambah
+baris di paling atas:
+```python
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+```
+(insert folder `host-demo/` ke `sys.path`, sebelum import lain.)
+
+**Status progres konkret saat ini:**
+- [x] `shared/__init__.py` — dibuat
+- [x] `shared/selectors.py` — dibuat dari `target/app/selectors.py` + TAMBAHAN
+      penting: keyword Mandarin (服务/网域/域名) yang cuma ada di
+      `random/modules/dashboard.py`'s `_SERVICE_TITLE_KEYWORDS`/
+      `_DOMAIN_TITLE_KEYWORDS` (fix bug lama soal panel berbahasa Mandarin)
+      — HARUS dipertahankan, sempat hampir kelewat kalau tidak dicek manual.
+      Juga tambah `.dashboard-tile` ke `TILE_SELECTOR` (no-op aman, cuma
+      konsistensi, karena h1/p sudah tidak ada di STAT/TITLE_SELECTOR).
+- [x] `shared/dashboard.py` — dibuat (copy persis dari `target/app/dashboard.py`
+      versi final sesi sebelumnya, sudah `int | None`-safe)
+- [x] `shared/block_detection.py` — dibuat (`is_cloudflare_page`,
+      `is_two_factor_page`, `is_rate_limited_page`, `get_block_reason`,
+      diambil dari versi `target/app/checker.py` yang lebih lengkap)
+- [x] Wiring `target/app/dashboard.py` → thin re-export dari `shared.dashboard`
+- [x] Wiring `target/app/selectors.py` → re-export dari `shared.selectors`,
+      sisa constant WHMCS-admin-only (`WHMCS_USER_SELECTORS` dkk) tetap lokal
+- [x] Wiring `target/app/checker.py` → `_get_block_reason` sekarang import
+      `shared.block_detection.get_block_reason`, 4 fungsi inline lama dihapus,
+      import `re` yang jadi tidak terpakai juga dihapus
+- [x] Wiring `target/datahost.py` sys.path bootstrap (insert `host-demo/`
+      root ke sys.path SEBELUM `from app.runner import run`)
+- [x] Wiring `random/modules/dashboard.py` → `DashboardVerifier.get_stats()`
+      sekarang delegasi ke `shared.dashboard.detect_dashboard_stats()`.
+      `verify()`/`stats_are_empty()`/`is_empty_account()` TETAP lokal (lihat
+      alasan di bawah). Semua private method lama (`_stat_via_action_link`,
+      `_stat_via_tile_scan`, `_stat_via_modern_cards`, `_first_nonempty_text`,
+      dkk — >500 baris) DIHAPUS, diganti 1 panggilan ke shared.
+- [x] Wiring `random/main.py` + `random/worker.py` sys.path bootstrap
+- [ ] `random/modules/login.py` (`_cloudflare_challenge_visible`) dan
+      `random/core/pipeline.py` (`_login_error_visible`, `_two_fa_visible`)
+      BELUM di-wire ke `shared/block_detection.py` — SENGAJA ditunda.
+      Alasan: selector-nya random/ sumbernya JSON config
+      (`config/login.json`), target/ hardcode Python list — unifikasi penuh
+      butuh keputusan arsitektur (JSON tetap jadi sumber, atau pindah semua
+      ke Python) yang belum dibahas user, risiko regresi kalau buru-buru.
+      shared/block_detection.py SUDAH ADA & terpakai (di target/), tinggal
+      wiring random/ menyusul kalau user minta lanjut.
+- [x] Test ulang ke 29 demo nyata (masih dari folder asli
+      `C:\xampp\htdocs\Project-Hilang\host-random\contoh\` via path absolut,
+      BUKAN dari `host-demo/random/contoh/` yang belum ada — lihat "Keputusan
+      terbuka" di bawah) — HASIL KONSISTEN dengan sebelum refactor, KECUALI:
+      **BUG DITEMUKAN & DIPERBAIKI saat testing**: `DashboardVerifier.get_stats()`
+      awalnya langsung `return result.services, result.domains` dari
+      `shared.dashboard.detect_dashboard_stats()` TANPA cek `panel_detected`.
+      `detect_dashboard_stats()` balikin `services=0, domains=0` sebagai
+      PLACEHOLDER kalau `panel_detected=False` (aman di target/ karena baris
+      itu tidak pernah dibaca saat `panel_detected` False — checker.py pakai
+      `has_generic_dashboard_stats()` di cabang itu). Tapi di random/,
+      `verify()` (cek terpisah, lebih longgar) bisa return True duluan lalu
+      `get_stats()` dipanggil tanpa peduli `panel_detected` dari shared - demo11/
+      13/16/26/27 jadi SALAH kebaca `services=0, domains=0` → `stats_are_empty()`
+      = True → disangka KOSONG padahal genuinely cuma tidak terbaca. SUDAH
+      DIPERBAIKI: `get_stats()` sekarang cek `if not result.panel_detected:
+      return None, None` dulu. Diverifikasi ulang, hasil sekarang benar
+      (demo11/13/16/26/27 kembali `empty=False`, konsisten sebelum refactor).
+- [x] `python -m py_compile` semua file yang diubah — semua OK
+- [ ] Commit + push ke `host-demo` — belum (lanjut setelah ini)
+
+## Keputusan terbuka / belum dijawab user
+- `contoh/` (29 demo HTML, ~55MB) masih belum diputuskan: commit permanen
+  ke git sebagai regression set, atau tetap local-only? Perlu salinan ini
+  di `host-demo` juga kalau mau testing shared/dashboard.py jalan di sana.
+  SEMENTARA testing tetap pakai folder asli `host-random/contoh/` (belum
+  dihapus, masih ada di disk) sampai keputusan ini dibuat.

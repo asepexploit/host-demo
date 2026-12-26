@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import re
 
 from colorama import Fore, Style
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
@@ -18,106 +17,14 @@ from app.config import (
 )
 from app.dashboard import detect_dashboard_stats, has_generic_dashboard_stats
 from app.mdcp_runner import send_to_table
-from app.selectors import (
-    CLOUDFLARE_BODY_MARKERS,
-    CLOUDFLARE_SELECTORS,
-    CLOUDFLARE_TITLE_MARKERS,
-    ERROR_ALERTS,
-    PASS_SELECTORS,
-    RATE_LIMIT_BODY_MARKERS,
-    RATE_LIMIT_TITLE_MARKERS,
-    SUBMIT_SELECTORS,
-    TWO_FA_BODY_MARKERS,
-    TWO_FA_SELECTORS,
-    TWO_FA_URL_FRAGMENTS,
-    USER_SELECTORS,
-)
+from app.selectors import ERROR_ALERTS, PASS_SELECTORS, SUBMIT_SELECTORS, USER_SELECTORS
 from app.state import (
     check_counter,
     counter_lock,
     screenshot_counter,
     total_tasks,
 )
-
-
-async def _is_two_factor_page(page) -> bool:
-    """Deteksi halaman 2FA WHMCS (password OK, butuh kode TOTP)."""
-    for sel in TWO_FA_SELECTORS:
-        loc = page.locator(sel)
-        if await loc.count() > 0 and await loc.first.is_visible():
-            return True
-
-    url = page.url.lower()
-    if any(fragment in url for fragment in TWO_FA_URL_FRAGMENTS):
-        key_input = page.locator("input[name='key'], input[name='twofabackupcode']")
-        if await key_input.count() > 0 and await key_input.first.is_visible():
-            return True
-
-    try:
-        body = (await page.locator("body").inner_text()).lower()
-        if any(marker in body for marker in TWO_FA_BODY_MARKERS):
-            if await page.locator("#frmTwoFactorChallenge, #frmTwoFactorBackup").count() > 0:
-                return True
-            if "input[name='key']" in (await page.content()).lower():
-                return True
-    except Exception:
-        pass
-    return False
-
-
-async def _is_cloudflare_page(page) -> bool:
-    """Deteksi halaman challenge Cloudflare."""
-    for sel in CLOUDFLARE_SELECTORS:
-        loc = page.locator(sel)
-        if await loc.count() == 0:
-            continue
-        if "iframe" in sel:
-            return True
-        if await loc.first.is_visible():
-            return True
-
-    try:
-        title = (await page.title()).lower()
-        if any(m in title for m in CLOUDFLARE_TITLE_MARKERS):
-            return True
-        body = (await page.locator("body").inner_text()).lower()
-        if any(m in body for m in CLOUDFLARE_BODY_MARKERS):
-            return True
-        if "cloudflare" in body and (
-            "verifying" in body or "security" in body or "bot" in body
-        ):
-            return True
-    except Exception:
-        pass
-    return False
-
-
-async def _is_rate_limited_page(page) -> bool:
-    """Deteksi HTTP 429 / rate limit."""
-    try:
-        title = (await page.title()).lower()
-        if any(m in title for m in RATE_LIMIT_TITLE_MARKERS):
-            return True
-        body = (await page.locator("body").inner_text()).lower()
-        if any(m in body for m in RATE_LIMIT_BODY_MARKERS):
-            return True
-        stripped = re.sub(r"\s+", " ", body).strip()
-        if stripped in ("429", "too many requests", "error 429"):
-            return True
-    except Exception:
-        pass
-    return False
-
-
-async def _get_block_reason(page) -> str | None:
-    """Return '429', 'cf', '2fa' jika halaman harus di-skip (tidak disimpan)."""
-    if await _is_rate_limited_page(page):
-        return "429"
-    if await _is_cloudflare_page(page):
-        return "cf"
-    if await _is_two_factor_page(page):
-        return "2fa"
-    return None
+from shared.block_detection import get_block_reason as _get_block_reason
 
 
 def _block_message(reason: str, tag: str, domain: str, username: str) -> None:
