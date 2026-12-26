@@ -37,12 +37,12 @@ class Settings:
     # false (default) = format lama "url|username|password", tanpa screenshot.
     SCREENSHOT: bool = os.getenv("SCREENSHOT", "false").lower() == "true"
 
-    # Blokir load CSS & gambar (JS TETAP jalan, tidak ikut diblokir) - lebih
-    # ringan CPU/RAM per tab, TAPI browser asli NORMALNYA selalu load
-    # CSS+gambar - matikan ini salah satu sinyal yang dipakai anti-bot
-    # canggih buat curigai otomasi. Kalau SCREENSHOT aktif, hasil
-    # screenshot-nya jadi polos/berantakan (CSS mati).
-    BLOCK_CSS_IMAGES: bool = os.getenv("BLOCK_CSS_IMAGES", "false").lower() == "true"
+    # Blokir gambar, media, dan font (JS & CSS TETAP jalan, tidak ikut
+    # diblokir) - sama persis dengan otomation-host-main/app/browser.py::
+    # block_resources: stylesheet SENGAJA tidak diblokir biar screenshot
+    # dashboard yang disimpan (kalau SCREENSHOT aktif) tetap rapi, bukan
+    # berantakan tanpa CSS.
+    BLOCK_IMAGES_FONTS: bool = os.getenv("BLOCK_IMAGES_FONTS", "false").lower() == "true"
 
     # Blokir berbasis DOMAIN (live chat widget + iklan/tracker non-esensial)
     # - cocokkan hostname tujuan request, BUKAN tipe resource. PENTING:

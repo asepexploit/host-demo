@@ -83,7 +83,11 @@ class BrowserManager:
             raise
         log.info("Chromium siap.")
 
-    _BLOCKED_RESOURCE_TYPES = {"stylesheet", "image"}
+    # Sama persis dengan otomation-host-main/app/browser.py::block_resources
+    # - gambar/media/font diblokir (percepat loading, hemat CPU/RAM),
+    # TAPI stylesheet (.css) SENGAJA tetap diload supaya screenshot
+    # dashboard yang disimpan tetap rapi (layout tidak berantakan).
+    _BLOCKED_RESOURCE_TYPES = {"image", "media", "font"}
 
     @staticmethod
     def _is_blocked_domain(url: str) -> bool:
@@ -101,8 +105,8 @@ class BrowserManager:
         return False
 
     async def _route_handler(self, route) -> None:
-        """Satu handler gabungan buat SEMUA jenis blokir resource (CSS/
-        gambar berdasar tipe, domain pihak ketiga berdasar hostname) -
+        """Satu handler gabungan buat SEMUA jenis blokir resource (gambar/
+        media/font berdasar tipe, domain pihak ketiga berdasar hostname) -
         sengaja digabung jadi 1 context.route() daripada didaftar
         terpisah-pisah, supaya urutan eksekusi antar handler Playwright
         tidak perlu dipikirkan lagi."""
@@ -110,7 +114,7 @@ class BrowserManager:
         if Settings.BLOCK_THIRD_PARTY_DOMAINS and self._is_blocked_domain(request.url):
             await route.abort()
             return
-        if Settings.BLOCK_CSS_IMAGES and request.resource_type in self._BLOCKED_RESOURCE_TYPES:
+        if Settings.BLOCK_IMAGES_FONTS and request.resource_type in self._BLOCKED_RESOURCE_TYPES:
             await route.abort()
             return
         await route.continue_()
@@ -169,7 +173,7 @@ class BrowserManager:
         try:
             stealth = build_stealth()
             await stealth.apply_stealth_async(context)
-            if Settings.BLOCK_CSS_IMAGES or Settings.BLOCK_THIRD_PARTY_DOMAINS:
+            if Settings.BLOCK_IMAGES_FONTS or Settings.BLOCK_THIRD_PARTY_DOMAINS:
                 await context.route("**/*", self._route_handler)
             page = await context.new_page()
             return context, page

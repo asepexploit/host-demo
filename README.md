@@ -185,7 +185,7 @@ proses login yang sedang berjalan.
 | `MAX_PARALLEL` | 3 | Jumlah akun diproses bersamaan |
 | `DEBUG` | false | `true` = log detail + browser/tab TIDAK ditutup otomatis |
 | `SCREENSHOT` | false | `true` = ambil screenshot dashboard per akun yang disimpan |
-| `BLOCK_CSS_IMAGES` | false | Blokir load CSS & gambar (lebih ringan, tapi sinyal anti-bot) |
+| `BLOCK_IMAGES_FONTS` | false | Blokir gambar/media/font (CSS tetap load biar screenshot rapi) - lebih ringan, tapi sinyal anti-bot |
 | `BLOCK_THIRD_PARTY_DOMAINS` | false | Blokir domain pihak ketiga non-esensial (live chat, ads, tracker) |
 | `BLOCK_THIRD_PARTY_DOMAINS_LIST` | (daftar default) | Daftar domain kustom, pisah koma |
 | `MDCP_URL` | (wajib untuk worker.py) | Alamat dasar panel MDCP, tanpa `/api/v1` |
