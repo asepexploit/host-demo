@@ -46,27 +46,12 @@ class MdcpClient:
             error = {"code": "HTTP_ERROR", "message": f"Status {response.status_code}"}
         raise MdcpError(response.status_code, error.get("code", "HTTP_ERROR"), error.get("message", ""))
 
-    async def list_files(
-        self, category: str, folder: str, page_size: int = 10, order: str = "oldest",
-    ) -> list[dict]:
+    async def list_files(self, category: str, folder: str, page_size: int = 10) -> list[dict]:
         response = await self._request(
             "GET", "/files",
-            params={"category": category, "folder": folder, "order": order, "page_size": page_size},
+            params={"category": category, "folder": folder, "order": "oldest", "page_size": page_size},
         )
         return response.json()["items"]
-
-    async def upload_file(
-        self, content: bytes, filename: str, category: str, folder: str | None = None,
-    ) -> dict:
-        """Upload file .txt baru ke MDCP (POST /files, multipart). Dipakai
-        buat broadcast file_master banned_hosting - BUKAN alur extract_random
-        yang biasa (yang itu arahnya download, bukan upload)."""
-        response = await self._request(
-            "POST", "/files",
-            data={"category": category, "folder": folder or ""},
-            files={"file": (filename, content, "text/plain")},
-        )
-        return response.json()
 
     async def move_file(self, file_id: str, folder: str | None) -> dict:
         response = await self._request("PATCH", f"/files/{file_id}", json={"folder": folder})

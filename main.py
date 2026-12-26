@@ -51,11 +51,10 @@ async def _run_all(
         done = await process_accounts(browser, accounts, writer, progress, banned=banned, recorder=recorder)
         _collect_results(done, results)
         delete_account_file(path)
-        # Tarik lagi daftar banned begitu 1 file SELESAI - bukan cuma sync
-        # sekali di awal run(). Supaya domain yang baru di-broadcast lewat
-        # banned_hosting_sync.py (selagi file-file lain masih diproses)
-        # langsung ikut berlaku buat file BERIKUTNYA, tanpa perlu tunggu
-        # proses ini restart.
+        # Claim lagi daftar banned begitu 1 file SELESAI - bukan cuma
+        # sekali di awal run(). Supaya domain yang baru masuk ke MDCP
+        # (selagi file-file lain masih diproses) langsung ikut berlaku
+        # buat file BERIKUTNYA, tanpa perlu tunggu proses ini restart.
         if banned.enabled:
             await banned.sync()
     return results
