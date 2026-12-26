@@ -153,6 +153,13 @@ async def _detect_via_action_links(page) -> tuple[bool, int | None, int | None]:
             f"a.tile[href*='{href_key}']",
             f".tile:has(a[href*='{href_key}'])",
             f".service-section:has(a[href*='{href_key}'])",
+            # Class "stat-card"/".vx-command-bar" DIVERIFIKASI unik ke 1
+            # tema masing-masing (tidak ketemu di demo lain manapun) -
+            # aman ditambah tanpa resiko nabrak tema lain seperti
+            # "div[class*=col]"/"a[href*=...]:has(strong)" yang DULU
+            # pernah dicoba lalu dibatalkan (lihat komentar di atas).
+            f"a.stat-card[href*='{href_key}']",
+            f".vx-command-bar a[href*='{href_key}']",
         ):
             loc = page.locator(sel)
             if await loc.count() > 0:
@@ -173,6 +180,15 @@ async def _detect_via_action_links(page) -> tuple[bool, int | None, int | None]:
                 if await title_el.count() > 0:
                     title_text = (await title_el.first.inner_text()).strip()
                     stat_val = _extract_int(title_text)
+            if stat_val is None:
+                # Container ketemu lewat selector BARU (a.stat-card,
+                # .vx-command-bar) yang tidak punya literal .stat/.title -
+                # coba STAT_SELECTOR yang lebih luas (termasuk "strong",
+                # ".stat-value") sebelum nyerah.
+                broad_stat_el = container.locator(STAT_SELECTOR)
+                if await broad_stat_el.count() > 0:
+                    broad_text = await _first_nonempty_text(broad_stat_el)
+                    stat_val = _extract_int(broad_text)
 
         # Container KETEMU tapi angkanya tidak ketemu di mana pun -
         # JANGAN nebak 0 (bahaya kalau akun sebenarnya tidak kosong).
@@ -384,6 +400,14 @@ async def _find_tile_stat(page, keywords: tuple[str, ...]) -> int | None:
                 if sibling_digit:
                     return int(sibling_digit)
                 continue
+            # Tema "h1.timer" (count-up JS, data-from="0" data-to="N") -
+            # text_content() bisa ke-baca DI TENGAH animasi (mis. masih
+            # "0" sesaat setelah domcontentloaded, sebelum animasi count-
+            # up-nya selesai) - atribut data-to WAJIB diutamakan karena
+            # itu nilai FINAL yang sudah pasti, tidak tergantung timing.
+            data_to = await stat_el.first.get_attribute("data-to")
+            if data_to is not None and data_to.strip().isdigit():
+                return int(data_to.strip())
             stat_text = await _first_nonempty_text(stat_el)
         except Exception:
             continue

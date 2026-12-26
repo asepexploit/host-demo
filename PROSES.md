@@ -162,6 +162,71 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 - [x] `python -m py_compile` semua file yang diubah — semua OK
 - [x] Commit + push ke `host-demo` — SELESAI, commit `e1a382b`, branch `main`
 
+## Sesi lanjutan: "sempurnakan semua" (nyempurnain demo yang masih ambigu)
+
+User minta sempurnakan SEMUA hasil deteksi 29 demo. Hasil investigasi +
+fix per demo:
+
+- **demo28**: TIDAK ADA file HTML-nya sama sekali (cuma folder asset
+  `demo28_files/` tanpa `demo28.html`). Bukan bug kode - perlu di-"Save As"
+  ulang kalau mau dimasukkan.
+- **demo8 domains**: BUKAN bug - panel ini genuinely CUMA punya 3 tile
+  (Serviços/Ingressos/Faturas), tidak ada tile Domains SAMA SEKALI di
+  dashboard-nya. `domains=None` sudah benar.
+- **demo9**: table-based (`#servicesTable` - daftar baris per service,
+  bukan tile angka), status "Suspenso" semua. BELUM diimplementasikan -
+  butuh layer deteksi baru (hitung baris tabel) + keputusan semantik
+  (service "Suspenso"/suspended dihitung "ada" atau "kosong"?) yang belum
+  dikonfirmasi user. DITUNDA, bukan lupa.
+- **demo26/27**: BUKAN dashboard WHMCS asli - halaman marketing publik
+  tema "Hostina" (Arab), stat "+3"-nya decorative/sama di 4 tempat beda.
+  SENGAJA tidak "disempurnakan" - bukan bug, cuma bukan subjek yang valid
+  buat dideteksi.
+- **demo11, demo13, demo16**: FIXED. Ketiganya pakai class/struktur yang
+  DIVERIFIKASI unik (cuma ada di 1 demo masing-masing, cek manual via
+  grep ke semua 29 file) sebelum ditambahkan, supaya tidak mengulang
+  insiden regresi sebelumnya (`div[class*=col]`, bare `h1`/`p`):
+  - `shared/dashboard.py::_detect_via_action_links` - tambah 2 kandidat
+    container baru: `a.stat-card[href*='{href_key}']` (demo13) dan
+    `.vx-command-bar a[href*='{href_key}']` (demo11). Plus tambah
+    fallback ekstraksi lewat `STAT_SELECTOR` (broader, termasuk
+    `strong`/`.stat-value`) sebelum nyerah - fallback lama cuma cek
+    literal `.stat`/`.title`.
+  - `shared/selectors.py::STAT_SELECTOR` - tambah `h1.timer` (demo16,
+    class "timer" = count-up JS, DIVERIFIKASI unik).
+  - `shared/selectors.py::TITLE_SELECTOR` - tambah `h1.timer ~ p` (demo16,
+    sibling selector, BUKAN scoped-descendant - lihat bug di bawah).
+  - **BUG DITEMUKAN & DIPERBAIKI saat testing**: percobaan pertama pakai
+    `.dashboard-tile h1.timer` / `.dashboard-tile .content p` (prefix
+    class tile-nya) - GAGAL, karena saat selector ini dievaluasi via
+    `tile.locator(...)`, scope-nya SUDAH di dalam elemen `.dashboard-tile`
+    itu sendiri, jadi butuh ancestor `.dashboard-tile` LAGI di dalamnya
+    (tidak pernah ada) → tidak pernah match. Fixed: pakai selector
+    SIBLING (`h1.timer`, `h1.timer ~ p`) yang tidak butuh ancestor
+    tambahan, aman karena `h1.timer` sendiri sudah unik secara global.
+  - **BUG KEDUA DITEMUKAN & DIPERBAIKI**: setelah selector-nya benar,
+    `h1.timer`'s `text_content()` kebaca "0" (SALAH, harusnya "4") -
+    ternyata ini widget count-up JS (`data-from="0" data-to="4"
+    data-speed="2500"`) yang mulai dari 0 dan animasi ke angka final
+    selama 2.5 detik; `page.goto(wait_until="domcontentloaded")` kebaca
+    SAAT animasi baru mulai (masih "0"), BUKAN nilai final. Fixed: baca
+    atribut `data-to` langsung (nilai final yang pasti, tidak tergantung
+    timing animasi) SEBELUM fallback ke text_content().
+  - Hasil akhir setelah semua fix (diverifikasi ulang ke 29 demo, target/
+    DAN random/ - keduanya identik, TIDAK ADA regresi ke demo lain):
+    - demo11: services=3, domains=None (genuinely tidak ada tile Domains
+      di command-bar-nya - BUKAN bug, confirmed via cek manual HTML).
+    - demo13: services=9, domains=3 (sesuai ground truth yang pernah
+      ditemukan manual sebelumnya).
+    - demo16: services=4, domains=1 (sesuai ground truth).
+
+**Status akhir 29 demo setelah "sempurnakan semua":**
+22 benar presisi + 2 benar presisi BARU (demo11 services, demo13, demo16)
+= sebagian besar sudah akurat. Sisa yang MASIH belum didukung (dengan
+alasan jelas, bukan lupa): demo9 (table, butuh layer baru + keputusan
+semantik), demo26/27 (bukan dashboard asli, benar2 tidak relevan),
+demo28 (file tidak ada).
+
 ## Keputusan terbuka / belum dijawab user
 - `contoh/` (29 demo HTML, ~55MB) masih belum diputuskan: commit permanen
   ke git sebagai regression set, atau tetap local-only? Perlu salinan ini

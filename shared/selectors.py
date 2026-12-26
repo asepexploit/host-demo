@@ -430,13 +430,30 @@ STAT_SELECTOR = (
     r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, "
     r".dashboard-home-stat__value, .text-\[20px\], .host-user, .dash-stat, "
     r".badge, .label, .count, .number, span.value, strong, "
-    r".nx-ca-stat-num, .ca-metric-val, .qty"
+    r".nx-ca-stat-num, .ca-metric-val, .qty, "
+    # "h1.timer" (BUKAN bare "h1") - class "timer" dipakai tema ini buat
+    # angka count-up JS (data-to="N") - diverifikasi unik, cuma ketemu
+    # di 1 tema, jadi aman (beda dengan bare "h1"/"p" yang DULU bikin
+    # salah baca paragraf/angka tidak terkait di tema lain - lihat
+    # histori commit sebelumnya). SENGAJA tanpa prefix ".dashboard-tile" -
+    # saat dievaluasi via tile.locator(...), tile itu SENDIRI sudah
+    # ".dashboard-tile", prefix itu akan minta ancestor ".dashboard-tile"
+    # LAGI di dalam scope-nya (tidak pernah ada), jadi tidak akan match.
+    r"h1.timer"
 )
 TITLE_SELECTOR = (
     r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, "
     r".widgetTitle, .dashboard-home-stat__title, .text-\[10px\], "
     r".card-title, .widget-title, .panel-title, .box-title, h5, h6, "
-    r".nx-ca-stat-label, .ca-metric-lbl, .quick-btn-title, .desc"
+    r".nx-ca-stat-label, .ca-metric-lbl, .quick-btn-title, .desc, "
+    # "h1.timer ~ p" (BUKAN bare "p") - ambil <p> SAUDARA dari <h1.timer>
+    # (class "timer" diverifikasi unik ke 1 tema) - supaya tidak nabrak
+    # paragraf tidak terkait di tema lain (mis. teks notifikasi invoice
+    # overdue) seperti kejadian sebelumnya. Sengaja bukan ".dashboard-tile
+    # .content p" - selector itu PERLU ancestor ".dashboard-tile" LAGI di
+    # dalam scope tile yang DIEVALUASI (tile itu sendiri sudah
+    # ".dashboard-tile"), jadi tidak pernah match.
+    r"h1.timer ~ p"
 )
 # Layout WHMCS lain (mis. "Serviços 1 / Ativo 0") - judul & angka total
 # digabung di <h4>, angka yang BENERAN dipakai ada di baris "Ativo"/
