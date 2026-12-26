@@ -181,16 +181,24 @@ proses login yang sedang berjalan.
 ## Banned Hosting (domain yang tidak pernah dicek)
 
 Domain di sini di-skip TOTAL - tidak pernah dicoba login sama sekali.
-Sumbernya fitur "Tabel Data Host" MDCP (`POST /api/v1/tables/rows/claim`,
-pakai `MDCP_TABLE_API_KEY_BANNED_HOSTING`) lewat `core/banned_hosting.py`.
+Sumbernya fitur "Tabel Data Host" MDCP (`GET /api/v1/tables/rows`, pakai
+`MDCP_TABLE_API_KEY_BANNED_HOSTING`) lewat `core/banned_hosting.py`.
+
+`GET /tables/rows` itu MURNI BACA (SELECT doang di server, tidak pernah
+mengubah status baris apa pun) - beda sama `POST /tables/rows/claim`
+yang menandai baris jadi "taken" permanen. Makanya aman dipanggil
+berapa pun banyak RDP sekaligus (10, 100, ribuan) tanpa rebutan sama
+sekali - semua RDP bakal selalu lihat daftar yang SAMA PERSIS, karena
+tidak ada yang pernah "diambil" dari siapa pun.
 
 Alurnya:
 
 1. Tiap kali sync (sekali di awal, **lagi tiap 1 file/batch akun
    selesai diproses**, dan fallback berkala tiap
    `MDCP_BANNED_HOSTING_POLL_INTERVAL` detik selama `worker.py` jalan
-   24/7), domain yang BARU ter-claim ditambahkan **permanen** ke
-   `data/banned_hosting.txt` - menumpuk terus, tidak pernah dihapus.
+   24/7), domain BARU (belum ada di cache lokal) ditambahkan
+   **permanen** ke `data/banned_hosting.txt` - menumpuk terus, tidak
+   pernah dihapus.
 2. **Sebelum** akun mana pun diproses (sebelum browser dibuka sama
    sekali), URL-nya dicocokkan ke isi `data/banned_hosting.txt` -
    **substring match** (mis. domain banned `changeip.com` bikin URL APA
@@ -198,12 +206,6 @@ Alurnya:
    sama).
 3. Yang cocok langsung berstatus `skipped` - tidak buka tab, tidak
    antre slot `MAX_PARALLEL`, tidak disimpan ke mana pun.
-
-**Catatan kalau dipakai di banyak RDP sekaligus**: fitur "Tabel Data
-Host" MDCP itu antrian sekali-ambil - sekali 1 baris di-claim, baris
-itu tidak akan pernah muncul lagi di claim RDP lain. Jadi kalau tiap
-RDP jalan sendiri-sendiri, tiap RDP cuma kebagian domain yang
-kebetulan ia claim sendiri (bukan daftar yang identik di semua RDP).
 
 Kosongkan `MDCP_TABLE_API_KEY_BANNED_HOSTING` di `.env` untuk
 menonaktifkan (tidak ada akun yang di-skip).

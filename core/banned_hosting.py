@@ -9,30 +9,26 @@ from utils.paths import DATA_DIR
 log = setup_logger()
 
 _BANNED_FILE = os.path.join(DATA_DIR, "banned_hosting.txt")
-_CLAIM_LIMIT = 200
+_PAGE_SIZE = 200
 
 
 class BannedHostingList:
     """Daftar domain hosting yang di-skip TOTAL - tidak pernah dicoba
     login sama sekali (bukan diproses lalu hasilnya 'failed').
 
-    Sumbernya fitur "Tabel Data Host" MDCP, TAPI itu ANTRIAN SEKALI-AMBIL
-    (claim), bukan tabel yang bisa dibaca ulang - lihat
-    POST /api/v1/tables/rows/claim di openapi.json MDCP: baris yang sudah
-    di-claim status-nya permanen jadi "taken" dan TIDAK AKAN PERNAH
-    muncul lagi di claim berikutnya (dari proses mana pun). Jadi di sini:
-    tiap kali sync() dipanggil, domain yang BARU ter-claim ditambahkan
-    PERMANEN ke data/banned_hosting.txt (menumpuk terus, TIDAK PERNAH
-    dihapus) - kalau tidak disimpan lokal begini, datanya hilang
-    selamanya begitu diambil dari antrian MDCP (hilang dari "available",
-    tidak ada cara ambil ulang).
+    Sumbernya fitur "Tabel Data Host" MDCP, lewat GET /api/v1/tables/rows
+    - ini MURNI BACA (SELECT doang di sisi server, TIDAK PERNAH mengubah
+    status baris apa pun, beda total sama POST /tables/rows/claim yang
+    menandai baris jadi "taken" permanen). Jadi aman dipanggil berkali-
+    kali oleh berapa pun banyak RDP sekaligus (10, 100, ribuan) - semua
+    bakal selalu lihat daftar yang SAMA PERSIS, tidak ada yang "kehabisan"
+    karena tidak ada yang pernah "diambil" dari siapa pun. TIDAK PERNAH
+    claim sama sekali di sini - cukup baca.
 
-    Dua lapis anti-duplikat: (1) MDCP sendiri tidak pernah kasih baris
-    yang sama dua kali (status "taken" permanen di sisi server), (2)
-    sebelum tulis ke file lokal, dicek dulu domain itu sudah ada di cache
-    in-memory atau belum - jaga-jaga kalau sumbernya (siapa pun yang push
-    data ke MDCP) tidak sengaja masukin domain yang sama sebagai baris
-    terpisah."""
+    Domain yang didownload disimpan PERMANEN ke data/banned_hosting.txt
+    (menumpuk, tidak pernah dihapus) - supaya tetap kebaca walau
+    MDCP/network lagi mati pas start. Dedup lokal (domain yang sudah ada
+    di cache in-memory di-skip, tidak ditulis dobel ke file)."""
 
     def __init__(self):
         self._domains: set[str] = set()
@@ -79,27 +75,46 @@ class BannedHostingList:
                 return value.strip()
         return None
 
-    async def sync(self) -> int:
-        """Claim baris baru dari MDCP, tambahkan domain BARU (belum ada
-        di cache lokal) ke data/banned_hosting.txt. Return jumlah domain
-        baru yang ditambahkan (0 kalau tidak ada baris baru/nonaktif/
-        gagal - TIDAK PERNAH raise, supaya kegagalan sync ini tidak
-        pernah menggagalkan proses login yang sedang berjalan)."""
-        if self._client is None:
-            return 0
-        try:
-            response = await self._client.post(
-                "/tables/rows/claim", json={"limit": _CLAIM_LIMIT},
+    async def _fetch_all_rows(self) -> list[dict]:
+        """Baca SEMUA baris di tabel (lintas halaman kalau perlu) lewat
+        GET /tables/rows - tidak difilter status, karena baris yang
+        sudah 'taken' (oleh proses lain/sebelumnya) TETAP relevan buat
+        kita (kita cuma mau TAHU domainnya, bukan reservasi buat
+        diproses eksklusif)."""
+        rows: list[dict] = []
+        page = 1
+        while True:
+            response = await self._client.get(
+                "/tables/rows", params={"page": page, "page_size": _PAGE_SIZE},
             )
             if response.status_code >= 400:
                 log.warning(
-                    "Gagal claim banned_hosting dari MDCP: status %d - %s",
+                    "Gagal baca banned_hosting dari MDCP: status %d - %s",
                     response.status_code, response.text[:200],
                 )
-                return 0
-            rows = response.json()
+                return rows
+            body = response.json()
+            items = body.get("items", [])
+            rows.extend(items)
+            total = body.get("total", len(rows))
+            if not items or len(rows) >= total:
+                break
+            page += 1
+        return rows
+
+    async def sync(self) -> int:
+        """Baca ulang tabel banned_hosting dari MDCP (GET, bukan claim),
+        tambahkan domain BARU (belum ada di cache lokal) ke
+        data/banned_hosting.txt. Return jumlah domain baru yang
+        ditambahkan (0 kalau tidak ada baris baru/nonaktif/gagal - TIDAK
+        PERNAH raise, supaya kegagalan sync ini tidak pernah menggagalkan
+        proses login yang sedang berjalan)."""
+        if self._client is None:
+            return 0
+        try:
+            rows = await self._fetch_all_rows()
         except Exception as e:
-            log.warning("Gagal claim banned_hosting dari MDCP: %s", e)
+            log.warning("Gagal baca banned_hosting dari MDCP: %s", e)
             return 0
 
         new_domains = []
@@ -117,12 +132,6 @@ class BannedHostingList:
                 new_domains.append(domain)
 
         if new_domains:
-            # WAJIB makedirs dulu - domain ini SUDAH TERLANJUR di-claim dari
-            # MDCP (permanen hilang dari antrian di sana, tidak bisa diambil
-            # ulang). Kalau folder data/ belum ada (instalasi baru) dan ini
-            # open() langsung tanpa makedirs, FileNotFoundError bikin domain
-            # yang baru di-claim itu GAGAL tersimpan di mana pun - hilang
-            # selamanya, bukan cuma gagal nulis biasa yang bisa diulang.
             try:
                 os.makedirs(os.path.dirname(_BANNED_FILE), exist_ok=True)
                 with open(_BANNED_FILE, "a", encoding="utf-8") as f:
@@ -133,17 +142,10 @@ class BannedHostingList:
                     len(new_domains), len(self._domains),
                 )
             except OSError as e:
-                # self._domains SUDAH kadung ditambahin di atas - domainnya
-                # tetap aktif dipakai is_banned() buat sisa proses INI, cuma
-                # TIDAK tersimpan ke disk - kalau proses ini restart, domain
-                # ini akan ke-claim lagi (baris claim barunya sudah "taken"
-                # permanen, mustahil claim ulang) TAPI tidak akan pernah
-                # ketahuan lagi. Makanya ini WAJIB diteriakkan sebagai ERROR
-                # kencang, bukan warning biasa.
                 log.error(
-                    "GAGAL SIMPAN %d domain banned yang BARU SAJA DI-CLAIM dari MDCP "
-                    "(sudah permanen hilang dari antrian MDCP, TIDAK BISA diambil "
-                    "ulang) ke %s: %s - domain: %s",
+                    "Gagal simpan %d domain banned baru ke %s: %s - domain tetap "
+                    "aktif dipakai is_banned() buat sisa proses ini, tapi tidak "
+                    "tersimpan ke disk: %s",
                     len(new_domains), _BANNED_FILE, e, new_domains,
                 )
 
