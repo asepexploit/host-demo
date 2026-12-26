@@ -416,6 +416,47 @@ asli (hasil identik persis, termasuk demo23 yang punya kemunculan
 "action=products" - tetap `services=1 domains=1` seperti sebelumnya,
 tidak ketuker).
 
+## Audit bug (diminta user "analisis dong apakah ada bug")
+
+Analisis menyeluruh `shared/dashboard.py` & `shared/block_detection.py`
+- ketemu 2 bug, user bilang "ya" buat diperbaiki dua-duanya.
+
+**Bug #1 (penting) - deteksi parsial di 1 lapis nutup kesempatan lapis
+lain.** `detect_dashboard_stats()` versi lama berhenti begitu lapis
+PERTAMA yang `detected=True`, walau lapis itu cuma ketemu SATU stat
+(mis. Domains ketemu lewat `action=domains`, Services gagal karena
+href-nya varian lain) - lapis 2/3/4 yang mungkin bisa ngisi stat yang
+hilang TIDAK PERNAH dicoba. Ini akar masalah di balik kasus panel Rusia
+sebelumnya (waktu itu ditambal spesifik lewat alias href
+"action=products" - tapi tambalan itu cuma nutup 1 kasus, bug
+strukturalnya sendiri belum kesentuh).
+
+Fixed: `detect_dashboard_stats()` sekarang MENGGABUNGKAN hasil antar
+lapis, bukan berhenti di lapis pertama yang sukses - tiap lapis cuma
+boleh ngisi slot yang MASIH `None` (nilai yang sudah ketemu di lapis
+LEBIH AWAL, lebih dipercaya, tidak pernah ditimpa lapis belakangan).
+Berhenti lebih awal begitu Services DAN Domains dua-duanya sudah
+terisi (optimisasi, skip query Playwright yang tidak perlu).
+
+**Bug #2 (kecil, warisan lama, dampak kini sudah tertutup)** -
+`is_two_factor_page` di `shared/block_detection.py` punya baris cek
+`"input[name='key']" in (await page.content()).lower()` - ini cek
+STRING LITERAL syntax CSS selector di teks HTML mentah, BUKAN cek
+elemen beneran lewat locator - praktis tidak pernah match (kode mati).
+Warisan dari `target/app/checker.py` sebelum sesi ini mulai. Dampaknya
+sudah kecil karena `input[name='key']` sudah ditambahkan langsung ke
+`TWO_FA_SELECTORS` di awal fungsi (fix sesi ini juga, waktu gabung
+keyword OTP random/) - jalur utama sudah menangkap kasus ini dengan
+benar. Fixed: diganti jadi cek locator beneran
+(`page.locator("input[name='key']").count() > 0`).
+
+Diverifikasi: regression 29 demo (hasil identik persis, termasuk
+demo8/demo11 yang domains-nya memang genuinely None - TIDAK ikut
+ke-isi salah oleh lapis 2-4 yang sekarang beneran dicoba) + re-test
+file sintetis panel Rusia (`services=4 domains=2`) dan Proservice
+(`services=3 domains=1`, masih benar) + sanity-check block detection
+(tidak exception).
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

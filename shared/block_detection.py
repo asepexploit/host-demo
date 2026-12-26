@@ -35,7 +35,12 @@ async def is_two_factor_page(page) -> bool:
         if any(marker in body for marker in TWO_FA_BODY_MARKERS):
             if await page.locator("#frmTwoFactorChallenge, #frmTwoFactorBackup").count() > 0:
                 return True
-            if "input[name='key']" in (await page.content()).lower():
+            # BUG lama (warisan sebelum sesi ini): sebelumnya cek literal
+            # string '"input[name=\'key\']"' di teks HTML mentah (syntax
+            # CSS selector, BUKAN cara cek elemen beneran) - praktis tidak
+            # pernah match karena HTML asli tidak mengandung teks selector
+            # CSS itu. Fixed: cek elemen-nya BENERAN lewat locator.
+            if await page.locator("input[name='key']").count() > 0:
                 return True
     except Exception:
         pass

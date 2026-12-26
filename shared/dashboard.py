@@ -474,8 +474,26 @@ class DashboardStats:
 
 
 async def detect_dashboard_stats(page) -> DashboardStats:
-    """Jalankan ke-4 lapis berurutan, berhenti di lapis pertama yang
-    berhasil mendeteksi panel (lihat docstring modul)."""
+    """Jalankan ke-4 lapis berurutan - TIDAK berhenti begitu 1 lapis
+    ketemu SEBAGIAN (cuma Services ATAU cuma Domains, bukan dua-duanya).
+    Nilai yang SUDAH ketemu di lapis awal TIDAK PERNAH ditimpa lapis
+    belakangan (lapis awal lebih spesifik/dipercaya) - lapis
+    berikutnya cuma dicoba buat ngisi slot yang MASIH None. Berhenti
+    lebih awal begitu Services DAN Domains dua-duanya sudah terisi
+    (tidak perlu query Playwright lebih jauh lagi).
+
+    Bug nyata yang diperbaiki pola ini: lapis 1 (link WHMCS klasik)
+    kadang cuma ketemu SATU stat (mis. Domains lewat href
+    'action=domains'), stat yang SATU lagi gagal (mis. Services
+    di-link ke href nonstandar yang tidak dikenal lapis 1) - DULU,
+    begitu lapis 1 ketemu Domains, `detected=True` langsung bikin
+    fungsi return SAAT ITU JUGA, Services jadi permanen None PADAHAL
+    lapis 2 (scan keyword judul) kemungkinan besar bisa baca itu dengan
+    gampang - tidak pernah dapat kesempatan dicoba. Lihat PROSES.md
+    (kasus panel Rusia) buat contoh nyata ini kejadian."""
+    panel_detected = False
+    services: int | None = None
+    domains: int | None = None
     try:
         for detector in (
             _detect_via_action_links,
@@ -483,13 +501,22 @@ async def detect_dashboard_stats(page) -> DashboardStats:
             _detect_via_modern_cards,
             _detect_via_generic_tiles,
         ):
-            detected, services, domains = await detector(page)
-            if detected:
-                return DashboardStats(True, services, domains)
+            if services is not None and domains is not None:
+                break
+            detected, d_services, d_domains = await detector(page)
+            if not detected:
+                continue
+            panel_detected = True
+            if services is None and d_services is not None:
+                services = d_services
+            if domains is None and d_domains is not None:
+                domains = d_domains
     except Exception:
         pass
 
-    return DashboardStats(False, 0, 0)
+    if not panel_detected:
+        return DashboardStats(False, 0, 0)
+    return DashboardStats(True, services, domains)
 
 
 async def has_generic_dashboard_stats(page, limit: int = 2) -> bool:
