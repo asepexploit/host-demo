@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from playwright.async_api import Page, TimeoutError as PlaywrightTimeout
 
@@ -6,6 +7,11 @@ from config import Settings, Selectors
 from utils import setup_logger
 
 log = setup_logger()
+
+
+def _extract_int(text: str) -> int | None:
+    match = re.search(r"\d+", text)
+    return int(match.group()) if match else None
 
 
 class DashboardVerifier:
@@ -80,23 +86,180 @@ class DashboardVerifier:
         log.debug("Tidak ada indikator dashboard yang terdeteksi.")
         return False
 
-    _TILE_SELECTOR = ".tile, .a1-tile, .service-section, .service-wrap, .mergecolor, .info-box, .statbox, .pt-strip__item, .dashboard-widget, .dashboard-home-stat, .rounded-2xl, .hosting-panal"
-    _STAT_SELECTOR = r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, .dashboard-home-stat__value, .text-\[20px\], .host-user"
-    _TITLE_SELECTOR = r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, .widgetTitle, .dashboard-home-stat__title, .text-\[10px\]"
-    # Layout WHMCS lain (judul & angka total digabung di <h4>, angka yang
-    # BENERAN dipakai ada di baris "Ativo"/"Aktif" terpisah - <p>Ativo
-    # <span class="badge">0</span></p>). Dicoba DULUAN sebelum
-    # _STAT_SELECTOR biasa, supaya angka "Ativo" yang dipakai, bukan angka
-    # total kepemilikan di <h4>.
-    _ACTIVE_STAT_SELECTOR = "p:has-text('Ativo') .badge, p:has-text('Aktif') .badge"
+    # Union elemen tile klasik (WHMCS Six/Twenty-One/Nexus, custom panel)
+    # DAN elemen generik (.card/.widget/.panel/.box) - yang generik ini
+    # aman dipakai karena tetap DISARING lewat kecocokan kata kunci
+    # judulnya di bawah (_SERVICE_TITLE_KEYWORDS/_DOMAIN_TITLE_KEYWORDS),
+    # bukan dipakai mentah-mentah.
+    _TILE_SELECTOR = (
+        ".tile, .a1-tile, .service-section, .service-wrap, .mergecolor, "
+        ".info-box, .statbox, .pt-strip__item, .dashboard-widget, "
+        ".dashboard-home-stat, .rounded-2xl, .hosting-panal, .dash-tile, "
+        ".card, .card-body, .widget, .panel, .panel-body, .box, "
+        ".summary-box, .overview-box, .dashboard-card, .stat-card"
+    )
+    _STAT_SELECTOR = (
+        r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, "
+        r".dashboard-home-stat__value, .text-\[20px\], .host-user, "
+        r".dash-stat, .badge, .label, .count, .number, span.value, strong"
+    )
+    _TITLE_SELECTOR = (
+        r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, "
+        r".widgetTitle, .dashboard-home-stat__title, .text-\[10px\], "
+        r".card-title, .widget-title, .panel-title, .box-title, h5, h6"
+    )
+    # Layout WHMCS lain (mis. "Serviços 1 / Ativo 0") - judul & angka total
+    # digabung di <h4>, angka yang BENERAN dipakai ada di baris "Ativo"/
+    # "Aktif" terpisah (<p>Ativo <span class="badge">0</span></p>). Dicoba
+    # DULUAN sebelum _STAT_SELECTOR biasa, supaya angka "Ativo" yang
+    # dipakai, bukan angka total kepemilikan di <h4>. Mencakup sinonim
+    # beberapa bahasa lain yang konsisten dengan keyword judul di bawah
+    # (pt "Ativo", id "Aktif", es "Activo", fr "Actif", en "Active").
+    _ACTIVE_STAT_SELECTOR = (
+        "p:has-text('Ativo') .badge, p:has-text('Aktif') .badge, "
+        "p:has-text('Activo') .badge, p:has-text('Actif') .badge, "
+        "p:has-text('Active') .badge, "
+        "p:has-text('Ativo') .count, p:has-text('Aktif') .count"
+    )
 
-    _SERVICE_KEYWORDS = ("service", "layanan", "paket hosting", "hosting", "servicio", "servico")
-    _DOMAIN_KEYWORDS = ("domain", "dominio")
+    # Tema modern WHMCS (Lagom next-gen, shadcn-style) - grid card dengan
+    # label + angka (tabular-nums), bukan struktur .tile/.title klasik.
+    _MODERN_CARD_SELECTORS = (
+        "[data-slot='card']", "div.grid [data-slot='card']", ".grid-cols-1 [data-slot='card']",
+    )
+    _MODERN_STAT_SELECTORS = (
+        'span[role="status"]', "span.tabular-nums", ".text-3xl.font-bold",
+        "[class*='text-3xl'][class*='font-bold']",
+    )
+    _MODERN_LABEL_SELECTORS = (
+        "p.uppercase", "p[class*='uppercase']", "p.text-muted-foreground", "p.font-medium", "p",
+    )
 
-    async def _find_tile_stat(self, keywords: tuple[str, ...]) -> int | None:
-        """Cari tile dashboard (mis. kartu 'Services'/'Domains') lewat teks
-        judulnya, lalu ambil angka stat-nya. None kalau tile tidak ketemu
-        sama sekali (bukan 0, tapi memang tidak ada datanya)."""
+    # Sinonim judul tile Services/Domains di 26 lokal bahasa resmi WHMCS
+    # (docs.whmcs.com/system/localization) + beberapa sinonim regional
+    # panel lain. Daftar sekecil apa pun di sini berarti panel berbahasa
+    # itu akan DIANGGAP "tidak ada datanya" (services/domains None) alih-
+    # alih "datanya 0" - bug nyata yang pernah kejadian waktu daftar ini
+    # cuma berisi beberapa kata (lihat insiden panel berbahasa Mandarin).
+    _SERVICE_TITLE_KEYWORDS = (
+        # English
+        "service", "services", "my services", "active products", "active services",
+        "products/services", "product", "products", "hosting", "subscription",
+        "subscriptions", "package", "packages", "my products",
+        # Portuguese (pt / pt-br)
+        "serviço", "serviços", "meus serviços", "produto", "produtos", "assinatura", "hospedagem",
+        # Spanish
+        "servicio", "servicios", "mis servicios", "producto", "productos", "alojamiento",
+        # German
+        "dienst", "dienste", "meine services", "produkt", "produkte",
+        # French
+        "mes produits", "produits & services", "produit", "produits", "abonnement",
+        "hébergement", "hebergement",
+        # Italian
+        "servizi", "mio servizio", "prodotto", "prodotti",
+        # Dutch
+        "diensten", "mijn services", "producten",
+        # Turkish
+        "hizmet", "hizmetler", "hizmetlerim", "ürün", "barındırma", "barindirma",
+        # Arabic
+        "الخدمات", "خدمات", "منتجاتي", "منتجات", "استضافة",
+        # Indonesian / Malay
+        "layanan", "jasa", "produk", "langganan",
+        # Russian / Ukrainian
+        "услуг", "услуги", "хостинг", "продукт",
+        # Polish / Czech / Scandinavian
+        "usług", "uslugi", "služb", "sluzb", "tjänst", "tjanst", "palvelu",
+        # Chinese
+        "服务",
+        # Generic / panel terms
+        "vps", "server", "servers", "plan", "plans",
+    )
+    _DOMAIN_TITLE_KEYWORDS = (
+        # English
+        "domain", "domains", "my domains", "domain name", "domain names",
+        "registered domains", "active domains",
+        # Portuguese
+        "domínio", "dominio", "domínios", "dominios", "meus domínios", "meus dominios",
+        "nome de domínio",
+        # Spanish
+        "mis dominios", "nombre de dominio",
+        # German
+        "domäne", "domane", "domänen", "domanen",
+        # French
+        "domaine", "domaines", "noms de domaines", "nom de domaine",
+        # Italian
+        "domini", "mio dominio", "nome a dominio",
+        # Dutch
+        "domein", "domeinen", "mijn domeinen",
+        # Turkish
+        "alan adı", "alan adi", "alan adları", "alan adlari",
+        # Arabic
+        "النطاقات", "نطاق", "نطاقات", "الدومينات", "دومين", "دومينات",
+        # Indonesian / Malay
+        "nama domain",
+        # Russian / Ukrainian
+        "домен", "домены",
+        # Polish / Scandinavian
+        "domena", "domeny", "domene", "domæne", "domän",
+        # Chinese
+        "网域", "域名",
+        # Generic / DNS related
+        "dns", "registrar", "whois", "tld",
+    )
+
+    async def _read_active_stat(self, container) -> int | None:
+        try:
+            active_loc = container.locator(self._ACTIVE_STAT_SELECTOR)
+            if await active_loc.count() > 0:
+                text = (await active_loc.first.text_content() or "").strip()
+                return _extract_int(text)
+        except Exception:
+            pass
+        return None
+
+    async def _stat_via_action_link(self, href_key: str) -> int | None:
+        """Lapis 1: link WHMCS klasik (`a[href*='action=services']` /
+        'action=domains') - paling akurat untuk WHMCS standar karena
+        independen dari bahasa/terjemahan judul tile-nya."""
+        container = None
+        for sel in (
+            f"a.tile[href*='{href_key}']",
+            f".tile:has(a[href*='{href_key}'])",
+            f".service-section:has(a[href*='{href_key}'])",
+            f"div[class*='col']:has(a[href*='{href_key}'])",
+        ):
+            loc = self.page.locator(sel)
+            try:
+                if await loc.count() > 0:
+                    container = loc.first
+                    break
+            except Exception:
+                continue
+        if container is None:
+            return None
+
+        val = await self._read_active_stat(container)
+        if val is not None:
+            return val
+        try:
+            stat_el = container.locator(".stat")
+            if await stat_el.count() > 0:
+                return _extract_int((await stat_el.first.inner_text()).strip()) or 0
+        except Exception:
+            pass
+        try:
+            title_el = container.locator(".title")
+            if await title_el.count() > 0:
+                return _extract_int((await title_el.first.inner_text()).strip()) or 0
+        except Exception:
+            pass
+        return 0
+
+    async def _stat_via_tile_scan(self, keywords: tuple[str, ...]) -> int | None:
+        """Lapis 2: cari tile dashboard (mis. kartu 'Services'/'Domains')
+        lewat teks judulnya, lalu ambil angka stat-nya. None kalau tile
+        tidak ketemu sama sekali (bukan 0, tapi memang tidak ada
+        datanya)."""
         tiles = self.page.locator(self._TILE_SELECTOR)
         try:
             tile_count = await tiles.count()
@@ -106,32 +269,103 @@ class DashboardVerifier:
         for i in range(tile_count):
             tile = tiles.nth(i)
             try:
+                if not await tile.is_visible():
+                    continue
                 title_text = (await tile.locator(self._TITLE_SELECTOR).first.text_content() or "").strip().lower()
             except Exception:
                 continue
 
-            if not any(keyword in title_text for keyword in keywords):
+            if not title_text or not any(keyword in title_text for keyword in keywords):
                 continue
 
-            try:
-                active_loc = tile.locator(self._ACTIVE_STAT_SELECTOR)
-                if await active_loc.count() > 0:
-                    active_text = (await active_loc.first.text_content() or "").strip()
-                    digits = "".join(ch for ch in active_text if ch.isdigit())
-                    if digits:
-                        return int(digits)
-            except Exception:
-                pass
+            val = await self._read_active_stat(tile)
+            if val is not None:
+                return val
 
             try:
                 stat_text = (await tile.locator(self._STAT_SELECTOR).first.text_content() or "").strip()
             except Exception:
-                return None
+                return _extract_int(title_text) or 0
 
-            digits = "".join(ch for ch in stat_text if ch.isdigit())
-            return int(digits) if digits else 0
+            digits = _extract_int(stat_text)
+            return digits if digits is not None else (_extract_int(title_text) or 0)
 
         return None
+
+    async def _modern_card_label(self, card) -> str:
+        for sel in self._MODERN_LABEL_SELECTORS:
+            loc = card.locator(sel).first
+            try:
+                if await loc.count() == 0:
+                    continue
+                text = (await loc.inner_text()).strip()
+                if text and len(text) < 80:
+                    return text.lower()
+            except Exception:
+                continue
+        return ""
+
+    async def _modern_card_stat(self, card) -> int:
+        for sel in self._MODERN_STAT_SELECTORS:
+            loc = card.locator(sel).first
+            try:
+                if await loc.count() == 0:
+                    continue
+                text = (await loc.inner_text()).strip()
+                digits = _extract_int(text)
+                if digits is not None:
+                    return digits
+            except Exception:
+                continue
+        return 0
+
+    async def _stat_via_modern_cards(self, keywords: tuple[str, ...]) -> int | None:
+        """Lapis 3: tema WHMCS modern (Lagom next-gen, shadcn-style) -
+        grid card dengan label + angka, bukan struktur .tile/.title
+        klasik."""
+        cards = None
+        for sel in self._MODERN_CARD_SELECTORS:
+            loc = self.page.locator(sel)
+            try:
+                if await loc.count() >= 2:
+                    cards = loc
+                    break
+            except Exception:
+                continue
+        if cards is None:
+            return None
+
+        try:
+            count = await cards.count()
+        except Exception:
+            return None
+
+        for i in range(count):
+            card = cards.nth(i)
+            try:
+                if not await card.is_visible():
+                    continue
+                label = await self._modern_card_label(card)
+                if not label or not any(k in label for k in keywords):
+                    continue
+                return await self._modern_card_stat(card)
+            except Exception:
+                continue
+
+        return None
+
+    async def _stat_for(self, href_key: str, keywords: tuple[str, ...]) -> int | None:
+        """Coba temukan angka stat (Services atau Domains) lewat 3 cara
+        berurutan, balik None hanya kalau SEMUA cara gagal (elemen/tile-
+        nya memang tidak ada sama sekali di halaman, bukan sekadar gagal
+        baca angkanya)."""
+        val = await self._stat_via_action_link(href_key)
+        if val is not None:
+            return val
+        val = await self._stat_via_tile_scan(keywords)
+        if val is not None:
+            return val
+        return await self._stat_via_modern_cards(keywords)
 
     async def is_empty_account(self) -> bool:
         """True kalau akun dianggap kosong - tidak perlu disimpan.
@@ -145,11 +379,11 @@ class DashboardVerifier:
         tile Domains ADA, dua-duanya (Services DAN Domains) harus 0 -
         supaya panel yang beneran punya domain tidak salah dianggap kosong
         gara-gara cuma lihat Services."""
-        services = await self._find_tile_stat(self._SERVICE_KEYWORDS)
+        services = await self._stat_for("action=services", self._SERVICE_TITLE_KEYWORDS)
         if services is None:
             return False
 
-        domains = await self._find_tile_stat(self._DOMAIN_KEYWORDS)
+        domains = await self._stat_for("action=domains", self._DOMAIN_TITLE_KEYWORDS)
         if domains is None:
             is_empty = services == 0
             if is_empty:

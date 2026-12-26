@@ -21,7 +21,7 @@ host-random/
 │   ├── fingerprint.py    # Profil fingerprint & stealth (fingerprint.json)
 │   └── accounts.py      # Parser file akun + pencatat situs-berhasil.txt
 ├── core/
-│   ├── browser.py             # Playwright browser manager (Chrome asli via CDP)
+│   ├── browser.py             # Playwright browser manager (Chromium bawaan Playwright)
 │   ├── stealth.py             # Wrapper playwright-stealth
 │   ├── pipeline.py            # Logic login per akun + penulisan hasil
 │   ├── dedup.py               # Ledger anti-duplikat (data/sudah_diproses.txt) - dipakai worker.py
@@ -32,8 +32,7 @@ host-random/
 │   └── dashboard.py     # Verifikasi dashboard (Services/Domains)
 ├── utils/
 │   ├── logger.py        # Logging ke console & file
-│   ├── paths.py         # Lokasi data/config/logs terpusat
-│   └── chrome_locate.py # Cari lokasi Chrome asli
+│   └── paths.py         # Lokasi data/config/logs terpusat
 ├── logs/                 # Log harian otomatis
 ├── data/
 │   ├── accounts-random/  # Taruh file akun .txt di sini (nama bebas) - mode lokal & staging worker
@@ -51,12 +50,14 @@ host-random/
 
 ```bash
 pip install -r requirements.txt
+playwright install chromium
 ```
 
-Browser yang dipakai adalah **Google Chrome asli** yang sudah terinstall
-di komputer (bukan Chromium bundled Playwright), jadi **tidak perlu**
-`playwright install chromium`. Kalau lokasinya tidak standar, set
-`CHROME_PATH` di `.env`.
+Browser yang dipakai adalah **Chromium bawaan Playwright**
+(`playwright.chromium.launch`) - sama persis pendekatannya dengan proyek
+referensi `otomation-host-main`. Tidak ada lagi ketergantungan ke Google
+Chrome asli yang terinstall di komputer, jadi `playwright install
+chromium` di atas WAJIB dijalankan sekali setelah `pip install`.
 
 Salin `.env.example` ke `.env` sebelum menjalankan.
 
@@ -111,14 +112,13 @@ selector proyek ini.
 
 ## Arsitektur Browser
 
-Satu proses **Chrome asli** dijalankan manual lewat `subprocess` dengan
-`--remote-debugging-port`, lalu Playwright nempel lewat CDP
-(`connect_over_cdp`) - lihat `core/browser.py`. Tiap akun dapat
+Satu instance **Chromium bawaan Playwright** dijalankan lewat
+`playwright.chromium.launch()` - lihat `core/browser.py`. Tiap akun dapat
 `BrowserContext` sendiri (profil kosong & terisolasi, setara incognito)
-di proses Chrome yang sama; jumlah akun diproses bersamaan diatur
-`MAX_PARALLEL`. Profil disimpan di folder temp sekali pakai yang dihapus
-total saat selesai (kecuali `DEBUG=true`, browser & profilnya dibiarkan
-hidup untuk diinspeksi manual).
+di instance Chromium yang sama; jumlah akun diproses bersamaan diatur
+`MAX_PARALLEL`. Playwright sendiri yang mengatur lifecycle proses
+browser-nya - tidak ada subprocess manual, port CDP, atau folder profil
+sisa yang perlu dibersihkan.
 
 ## Worker MDCP Random (`python worker.py`)
 
@@ -179,10 +179,9 @@ proses login yang sedang berjalan.
 | `FORM_TIMEOUT` | 8 | Batas MAKSIMAL cari field username/password/tombol submit & settle DOM setelah submit (detik) |
 | `RETRY_COUNT` | 3 | Jumlah percobaan login |
 | `RETRY_DELAY` | 5 | Jeda antar retry (detik) |
-| `ACCOUNT_HARD_TIMEOUT` | 240 | Batas waktu keras 1 akun dari awal sampai akhir (detik) - jaring pengaman kalau Chrome/CDP macet total |
-| `HEADLESS` | true | Jalankan Chrome tanpa tampilan GUI (`--headless=new`) |
+| `ACCOUNT_HARD_TIMEOUT` | 240 | Batas waktu keras 1 akun dari awal sampai akhir (detik) - jaring pengaman kalau Chromium macet total |
+| `HEADLESS` | true | Jalankan Chromium tanpa tampilan GUI |
 | `SLOW_MO` | 0 | Delay antar aksi (ms, untuk debug) |
-| `CHROME_PATH` | (auto-detect) | Path manual ke `chrome.exe`, kalau auto-detect gagal |
 | `MAX_PARALLEL` | 3 | Jumlah akun diproses bersamaan |
 | `DEBUG` | false | `true` = log detail + browser/tab TIDAK ditutup otomatis |
 | `SCREENSHOT` | false | `true` = ambil screenshot dashboard per akun yang disimpan |
@@ -196,7 +195,7 @@ proses login yang sedang berjalan.
 | `MDCP_FOLDER_PROCESSING_RANDOM` | `extract_random_processing` | Folder klaim (lagi diproses) |
 | `MDCP_BATCH_SIZE` | 10 | Jumlah file diambil per putaran |
 | `MDCP_POLL_INTERVAL` | 10 | Detik tidur kalau antrian kosong |
-| `MDCP_BROWSER_RESTART_INTERVAL` | 300 | Restart Chrome otomatis tiap sekian akun kumulatif diproses (0 = nonaktif) |
+| `MDCP_BROWSER_RESTART_INTERVAL` | 300 | Restart Chromium otomatis tiap sekian akun kumulatif diproses (0 = nonaktif) |
 | `MDCP_TABLE_ENABLED` | true | Aktifkan/nonaktifkan titip hasil ke Tabel Data Host MDCP |
 | `MDCP_TABLE_API_KEY_SUCCESS_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success` |
 | `MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success_sepertinya` |

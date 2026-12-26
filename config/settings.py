@@ -32,9 +32,6 @@ class Settings:
     MAX_PARALLEL: int = int(os.getenv("MAX_PARALLEL", "3"))
     DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
 
-    # Path ke Chrome asli (chrome.exe). Kosong = auto-detect lokasi umum.
-    CHROME_PATH: str = os.getenv("CHROME_PATH", "")
-
     # true = ambil screenshot dashboard tiap akun yang disimpan, dan format
     # baris file hasil jadi "nomor|url|username|password" (ada nomor urut).
     # false (default) = format lama "url|username|password", tanpa screenshot.

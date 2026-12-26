@@ -12,7 +12,7 @@ log = setup_logger()
 # Cloudflare (lama/baru) selalu pakai title ini walau markup DOM-nya beda-
 # beda/berubah, jadi lebih tahan terhadap perubahan desain dibanding
 # selector CSS yang bisa berubah sewaktu-waktu.
-_CF_TITLE_KEYWORDS = ("just a moment", "attention required", "checking your browser")
+_CF_TITLE_KEYWORDS = ("just a moment", "attention required", "checking your browser", "please wait")
 
 # Kode error jaringan Chrome (net::ERR_...) yang NORMAL/WAJAR terjadi di
 # daftar akun besar - panel lama yang sudah mati, server yang nolak koneksi,
@@ -128,9 +128,39 @@ class LoginHandler:
             log.warning("Gagal mengisi kredensial %s: %s", self.account.url, e, exc_info=True)
             return False
 
+    async def _find_submit_button(self):
+        """Cari tombol submit yang DIUTAMAKAN berada di dalam <form> yang
+        sama dengan field username yang baru diisi - bukan sembarang
+        elemen di seluruh halaman. Beberapa selector submit di
+        config/login.json sengaja generik (mis. 'button[type=submit]',
+        '.btn-submit') supaya menjangkau banyak variasi panel, tapi kalau
+        dicari di SELURUH halaman, selector segenerik itu bisa salah kena
+        tombol submit form LAIN yang kebetulan ada di halaman yang sama
+        (newsletter, search box, contact form, dll) - bukan tombol login
+        yang dimaksud. Scoping ke <form> field username menghilangkan
+        ambiguitas itu tanpa perlu memangkas selector-nya.
+
+        Fallback ke pencarian seluruh halaman kalau field username
+        memang tidak berada di dalam elemen <form> sama sekali (markup
+        non-standar), atau <form> itu tidak punya elemen yang cocok
+        selector manapun (mis. tombolnya ditaruh di luar <form> tapi
+        terhubung lewat atribut HTML `form="id"`)."""
+        try:
+            username_el = self.page.locator(Selectors.USERNAME_INPUT).first
+            form_scope = username_el.locator("xpath=ancestor::form[1]")
+            if await form_scope.count() > 0:
+                scoped_btn = form_scope.locator(Selectors.LOGIN_BUTTON).first
+                if await scoped_btn.count() > 0:
+                    return scoped_btn
+        except Exception as e:
+            if is_driver_dead(e):
+                raise
+            log.debug("Gagal scoping tombol submit ke <form> username: %s", e)
+        return self.page.locator(Selectors.LOGIN_BUTTON).first
+
     async def submit(self) -> bool:
         try:
-            login_btn = self.page.locator(Selectors.LOGIN_BUTTON).first
+            login_btn = await self._find_submit_button()
             await login_btn.wait_for(state="visible", timeout=Settings.FORM_TIMEOUT)
 
             await login_btn.click()

@@ -77,7 +77,8 @@ async def run() -> dict[str, bool]:
         return results
     finally:
         # WAJIB finally: kalau tidak, exception/cancel (mis. Ctrl+C) di atas
-        # bikin proses Chrome + folder profil temp jadi yatim selamanya.
+        # bikin koneksi httpx TableResultClient/proses Chromium tidak
+        # pernah ditutup rapi.
         if writer is not None:
             await writer.close()
         await browser.close()
