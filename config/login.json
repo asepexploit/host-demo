@@ -343,9 +343,10 @@
     ".error-message",
     "#login-error",
     ".text-danger",
-    "div:has-text('incorrect')",
-    "div:has-text('failed')",
-    "div:has-text('invalid')"
+    "*:has-text('incorrect')",
+    "*:has-text('failed')",
+    "*:has-text('invalid')",
+    "*:has-text('CAPTCHA verification failed')"
   ],
   "two_fa": [
     "input[name='key']",

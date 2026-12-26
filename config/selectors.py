@@ -25,6 +25,9 @@ class Selectors:
     DASHBOARD_INDICATORS: list[str] = list(dict.fromkeys(
         DASHBOARD["indicators"] + DASHBOARD["stats"]
     ))
-    LOGIN_ERROR = ", ".join(LOGIN["login_error"])
+    # List, BUKAN digabung jadi 1 string koma seperti USERNAME_INPUT/dst -
+    # lihat core/pipeline.py::_login_error_visible() kenapa ini WAJIB dicek
+    # satu-satu per selector, bukan .first dari gabungan semuanya.
+    LOGIN_ERROR: list[str] = LOGIN["login_error"]
     TWO_FA_SELECTORS: list[str] = LOGIN["two_fa"]
     CLOUDFLARE_CHALLENGE_SELECTORS: list[str] = LOGIN["cloudflare_challenge"]

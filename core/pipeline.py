@@ -155,13 +155,27 @@ class Progress:
 
 
 async def _login_error_visible(page) -> bool:
+    # WAJIB dicek SATU-SATU per selector (bukan .first dari gabungan
+    # semua selector jadi 1 string koma seperti dulu) - kalau digabung,
+    # .first ambil elemen PERTAMA di urutan DOM dari SELURUH selector,
+    # yang belum tentu elemen pesan error-nya sendiri. Kasus nyata: ada
+    # selector LAIN di daftar yang kebetulan cocok elemen TIDAK VISIBLE
+    # lebih dulu di DOM (mis. div tersembunyi lain yang kebetulan
+    # mengandung kata serupa) - is_visible() jadi False padahal pesan
+    # error aslinya ADA dan VISIBLE, cuma lebih ke bawah di DOM. Di sini,
+    # tiap selector dicek independen - True begitu SALAH SATU ketemu &
+    # visible, baru berhenti.
+    #
     # SENGAJA tidak ada try/except di sini - is_visible() Playwright
     # SUDAH menangani "elemen memang tidak ada" sendiri (return False,
     # TIDAK raise). Satu-satunya cara ini bisa raise adalah page/context
     # yang sudah rusak (driver mati, context closed, dll) - itu kasus yang
     # HARUS kelihatan & ditangani di atas (login_account), BUKAN ditelan
     # jadi False lalu disangka "tidak ada error login".
-    return await page.locator(Selectors.LOGIN_ERROR).first.is_visible()
+    for selector in Selectors.LOGIN_ERROR:
+        if await page.locator(selector).first.is_visible():
+            return True
+    return False
 
 
 async def _two_fa_visible(page) -> bool:
