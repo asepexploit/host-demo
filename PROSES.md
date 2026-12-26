@@ -610,6 +610,49 @@ yang sama juga di-skip (cuma ditulis 1x), (c) baris format tidak
 dikenal dilewati tanpa crash, (d) sync kedua kalinya idempotent (0
 baris baru ditambah).
 
+## Fitur baru: target/'s banned_hosting (seperti random/)
+
+User minta `target/` juga punya fitur "banned hosting" seperti `random/`
+(`BannedHostingList`) - domain yang di-skip TOTAL, tidak pernah dicoba
+login sama sekali, ditarik dari Tabel Data Host MDCP (GET-only).
+
+Port 1:1 dari `random/core/banned_hosting.py`, dipangkas ke gaya
+`target/` (sama pola seperti `host_formatted_sync.py` sebelumnya -
+`requests` sync + `MdcpClient`, bukan `httpx` async):
+- `app/config.py` += `MDCP_TABLE_KEY_BANNED_HOSTING`,
+  `MDCP_BANNED_HOSTING_POLL_INTERVAL` (default 300s),
+  `mdcp_banned_hosting_configured()`.
+- `app/banned_hosting.py` (BARU) - `BannedHostingList`: load cache
+  lokal (`logs/banned_hosting.txt`) saat init, `sync()` tarik SEMUA
+  baris via `MdcpClient.list_rows()`, tambahkan domain BARU (dedup,
+  case-insensitive) ke file lokal (menumpuk, tidak pernah dihapus),
+  `is_banned(url)` substring match. Sama persis `_extract_domain`
+  fallback-nya random/ (coba kolom "url"/"domain"/"host"/"hostname",
+  kalau tidak ada DAN cuma 1 kolom - ambil nilainya apa adanya).
+- `app/loaders.py::collect_tasks()` += parameter `banned` opsional -
+  dicek di AWAL loop `for domain, url in targets`, SEBELUM
+  `find_credential_files()` dipanggil sama sekali (beda dari
+  `random/core/pipeline.py` yang cek per-akun sebelum browser - di
+  `target/` lebih awal lagi, sebelum file kredensial dibaca, karena
+  satu domain banned berarti SEMUA akunnya di domain itu otomatis
+  tidak pernah diproses).
+- `app/runner.py` - instance `BannedHostingList()` dibuat sekali di
+  awal `main()`, `sync()` dipanggil tiap loop, throttle pakai
+  `MDCP_BANNED_HOSTING_POLL_INTERVAL` (pola sama `last_host_formatted_sync`),
+  dibungkus `asyncio.to_thread()`.
+- `.env.example` += entry baru.
+- `logs/banned_hosting.txt` ditambahkan ke `.gitignore` (sama alasan
+  `host_formatted.txt` - auto-sync dari MDCP, sumber asli sudah di
+  MDCP, local-only).
+
+Diverifikasi: compile check + test mock (`MdcpClient.list_rows()`
+di-mock) - domain duplikat di-skip, domain baru (format kolom
+"domain"/"host" campuran) ditambahkan dengan benar, `is_banned()`
+substring match jalan, dan `collect_tasks(..., banned=banned)`
+terbukti skip domain banned SEBELUM sempat panggil
+`find_credential_files()` (cuma 1 error folder tercetak untuk domain
+yang TIDAK banned di test, bukan 2).
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

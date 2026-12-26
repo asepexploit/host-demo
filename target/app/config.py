@@ -133,6 +133,20 @@ def mdcp_host_formatted_configured() -> bool:
     return bool(MDCP_URL and MDCP_TABLE_KEY_HOST_FORMATTED)
 
 
+# Tabel Data Host KHUSUS berisi domain yang di-skip TOTAL (tidak pernah
+# dicoba login sama sekali, bukan diproses lalu hasilnya "failed") -
+# sama persis sifatnya dengan BannedHostingList punya random/. BACA/GET
+# doang dari MDCP, TIDAK PERNAH mengklaim/mengubah baris. Kosongkan
+# untuk nonaktifkan - semua domain tetap dicoba seperti sebelumnya.
+# Lihat app/banned_hosting.py.
+MDCP_TABLE_KEY_BANNED_HOSTING = os.environ.get("MDCP_TABLE_KEY_BANNED_HOSTING", "").strip()
+MDCP_BANNED_HOSTING_POLL_INTERVAL = int(os.environ.get("MDCP_BANNED_HOSTING_POLL_INTERVAL", "300"))
+
+
+def mdcp_banned_hosting_configured() -> bool:
+    return bool(MDCP_URL and MDCP_TABLE_KEY_BANNED_HOSTING)
+
+
 def load_whmcs_keywords() -> set[str]:
     """Muat keyword WHMCS admin dari file konfigurasi."""
     keywords: set[str] = set()

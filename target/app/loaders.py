@@ -68,9 +68,15 @@ def collect_tasks(
     targets: list[tuple[str, str]],
     checked_accounts: set[str],
     whmcs_keywords: set[str],
+    banned=None,
 ) -> tuple[list[tuple[str, str, str, str]], set[tuple[str, str, str, str]]]:
     """
     Mapping kredensial ke target dan identifikasi data baru.
+
+    `banned` (BannedHostingList, opsional): domain yang masuk daftar ini
+    di-skip TOTAL di sini juga - sebelum credential file-nya dibaca sama
+    sekali - supaya tidak buang kerja cari/parse file kredensial untuk
+    domain yang memang tidak akan pernah dicoba login.
 
     Returns:
         tasks_to_run: (domain, url, username, password)
@@ -80,6 +86,9 @@ def collect_tasks(
     whmcs_check_urls: set[tuple[str, str, str, str]] = set()
 
     for domain, url in targets:
+        if banned is not None and banned.is_banned(url):
+            continue
+
         target_ext = tldextract.extract(domain)
         base_domain = target_ext.domain.lower() if target_ext.domain else domain.split(".")[0].lower()
         target_root = f"{target_ext.domain}.{target_ext.suffix}".lower()

@@ -9,6 +9,7 @@ import time
 from colorama import Fore, Style, init
 from playwright.async_api import async_playwright
 
+from app.banned_hosting import BannedHostingList
 from app.checker import process_target
 from app.config import (
     BROWSER_ARGS,
@@ -16,6 +17,7 @@ from app.config import (
     HEADLESS,
     HOST_FILE,
     IDLE_SLEEP_SECONDS,
+    MDCP_BANNED_HOSTING_POLL_INTERVAL,
     MDCP_HOST_FORMATTED_POLL_INTERVAL,
     MDCP_POLL_INTERVAL,
     SEMAPHORE_LIMIT,
@@ -48,10 +50,12 @@ async def main() -> None:
     ensure_log_dir()
     checked_accounts = load_checked_accounts()
     sem = asyncio.Semaphore(SEMAPHORE_LIMIT)
+    banned = BannedHostingList()
     # Fallback timer saja (bukan jadwal presisi) - 0.0 supaya sync pertama
     # SELALU langsung jalan begitu loop dimulai, tidak nunggu interval
     # penuh dulu. Sama pola dengan random/worker.py::last_banned_sync.
     last_host_formatted_sync = 0.0
+    last_banned_sync = 0.0
 
     while True:
         mdcp_batch_paths: list[str] = []
@@ -67,6 +71,12 @@ async def main() -> None:
         ):
             await asyncio.to_thread(sync_host_formatted)
             last_host_formatted_sync = time.monotonic()
+
+        if banned.enabled and (
+            time.monotonic() - last_banned_sync >= MDCP_BANNED_HOSTING_POLL_INTERVAL
+        ):
+            await asyncio.to_thread(banned.sync)
+            last_banned_sync = time.monotonic()
 
         try:
             if not os.path.exists(HOST_FILE):
@@ -84,7 +94,7 @@ async def main() -> None:
                 continue
 
             tasks_to_run, whmcs_check_urls = collect_tasks(
-                targets, checked_accounts, whmcs_keywords
+                targets, checked_accounts, whmcs_keywords, banned=banned
             )
 
             if not tasks_to_run and not whmcs_check_urls:

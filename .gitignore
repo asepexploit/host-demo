@@ -13,3 +13,8 @@ random/contoh/
 # aslinya sudah di MDCP, jadi SENGAJA local-only juga, tidak perlu
 # (dan tidak boleh) ikut tertrack git lagi. Lihat PROSES.md.
 target/logs/host_formatted.txt
+
+# banned_hosting.txt (target/) - sama alasannya seperti
+# random/data/banned_hosting.txt (sudah gitignore juga): auto-sync dari
+# Tabel Data Host MDCP (app/banned_hosting.py), sumber aslinya di MDCP.
+target/logs/banned_hosting.txt
