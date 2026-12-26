@@ -274,7 +274,20 @@ class DashboardVerifier:
             try:
                 if not await tile.is_visible():
                     continue
-                title_text = (await tile.locator(self._TITLE_SELECTOR).first.text_content() or "").strip().lower()
+                title_el = tile.locator(self._TITLE_SELECTOR)
+                # WAJIB cek count() dulu - Locator.text_content() Playwright
+                # NUNGGU elemen itu ADA di DOM sampai habis timeout default
+                # (30 detik) kalau count-nya 0, bukan langsung balikin ""
+                # macam disangka. _TILE_SELECTOR sengaja generik (.card,
+                # .box, .panel, dst) supaya luas jangkauannya - banyak
+                # elemen yang cocok itu TIDAK PUNYA judul sama sekali di
+                # dalamnya, dan tanpa guard ini tiap tile begitu bikin
+                # seluruh proses macet puluhan detik PER TILE, bisa berkali
+                # lipat kalau banyak tile yang kena (nyata: ditemukan bikin
+                # 1 akun macet 1 menit+ di halaman dashboard tertentu).
+                if await title_el.count() == 0:
+                    continue
+                title_text = (await title_el.first.text_content() or "").strip().lower()
             except Exception:
                 continue
 
@@ -286,7 +299,10 @@ class DashboardVerifier:
                 return val
 
             try:
-                stat_text = (await tile.locator(self._STAT_SELECTOR).first.text_content() or "").strip()
+                stat_el = tile.locator(self._STAT_SELECTOR)
+                if await stat_el.count() == 0:
+                    return _extract_int(title_text) or 0
+                stat_text = (await stat_el.first.text_content() or "").strip()
             except Exception:
                 return _extract_int(title_text) or 0
 
