@@ -347,6 +347,7 @@
     "*:has-text('failed')",
     "*:has-text('invalid')",
     "*:has-text('CAPTCHA verification failed')",
+    "*:has-text('went wrong with your captcha')",
     "*:has-text('No accounts found')"
   ],
   "two_fa": [
