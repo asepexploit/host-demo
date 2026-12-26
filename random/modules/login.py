@@ -4,15 +4,10 @@ from playwright.async_api import Page, TimeoutError as PlaywrightTimeout
 
 from config import Settings, Selectors, Account
 from core.browser import is_driver_dead
+from shared.block_detection import is_cloudflare_page, is_rate_limited_page
 from utils import setup_logger
 
 log = setup_logger()
-
-# Indikator tambahan dari <title> halaman - banyak varian challenge
-# Cloudflare (lama/baru) selalu pakai title ini walau markup DOM-nya beda-
-# beda/berubah, jadi lebih tahan terhadap perubahan desain dibanding
-# selector CSS yang bisa berubah sewaktu-waktu.
-_CF_TITLE_KEYWORDS = ("just a moment", "attention required", "checking your browser", "please wait")
 
 # Kode error jaringan Chrome (net::ERR_...) yang NORMAL/WAJAR terjadi di
 # daftar akun besar - panel lama yang sudah mati, server yang nolak koneksi,
@@ -209,19 +204,24 @@ class LoginHandler:
         return username_visible and password_visible
 
     async def _cloudflare_challenge_visible(self) -> bool:
+        # Delegasi ke shared/block_detection.py (dipakai bersama target/,
+        # lihat PROSES.md) - lebih lengkap dari implementasi lama di sini
+        # (ada body-marker & title-marker tambahan, bukan cuma selector
+        # CSS + 1 keyword title).
         try:
-            title = (await self.page.title()).strip().lower()
-            if any(kw in title for kw in _CF_TITLE_KEYWORDS):
-                return True
-        except Exception:
-            pass
-        for selector in Selectors.CLOUDFLARE_CHALLENGE_SELECTORS:
-            try:
-                if await self.page.locator(selector).first.is_visible():
-                    return True
-            except Exception:
-                continue
-        return False
+            return await is_cloudflare_page(self.page)
+        except Exception as e:
+            if is_driver_dead(e):
+                raise
+            return False
+
+    async def _rate_limited_visible(self) -> bool:
+        try:
+            return await is_rate_limited_page(self.page)
+        except Exception as e:
+            if is_driver_dead(e):
+                raise
+            return False
 
     async def execute(self) -> bool:
         for attempt in range(1, Settings.RETRY_COUNT + 1):
@@ -234,6 +234,11 @@ class LoginHandler:
             if await self._cloudflare_challenge_visible():
                 self.last_failure_reason = "cloudflare"
                 log.debug("Cloudflare challenge terdeteksi - skip akun ini.")
+                return False
+
+            if await self._rate_limited_visible():
+                self.last_failure_reason = "rate_limit"
+                log.debug("Rate limit (429) terdeteksi - skip akun ini.")
                 return False
 
             if not await self.fill_credentials():

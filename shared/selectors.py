@@ -237,6 +237,18 @@ TWO_FA_SELECTORS = [
     "form[action*='challenge/backup']",
     "input[name='twofabackupcode']",
     "#loginWithBackupCode",
+    # Field OTP/kode verifikasi generik (ditemukan sebelumnya hanya di
+    # random/config/login.json, digabung ke sini supaya target/ juga
+    # dapat cakupan yang sama - lihat PROSES.md).
+    "input[name='key']",
+    "input[name='key'][maxlength='6']",
+    "input[name='otp']",
+    "input[name='otp_code']",
+    "input[name='otpcode']",
+    "input[name='verification_code']",
+    "input[autocomplete='one-time-code']",
+    "form[action*='otp.php']",
+    "form[action*='/otp']",
 ]
 
 TWO_FA_URL_FRAGMENTS = [

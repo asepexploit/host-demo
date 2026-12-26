@@ -10,6 +10,7 @@ from core.browser import BrowserManager, is_driver_dead
 from core.dedup import ProcessedLedger
 from core.mdcp_table_client import TableResultClient
 from modules import LoginHandler, DashboardVerifier
+from shared.block_detection import is_two_factor_page
 from utils import setup_logger
 from utils.paths import DATA_DIR
 
@@ -209,12 +210,11 @@ async def _login_error_visible(page) -> bool:
 
 
 async def _two_fa_visible(page) -> bool:
-    # Sama seperti _login_error_visible() di atas - tidak ada try/except,
-    # exception di sini cuma berarti page/context sudah rusak.
-    for selector in Selectors.TWO_FA_SELECTORS:
-        if await page.locator(selector).first.is_visible():
-            return True
-    return False
+    # Delegasi ke shared/block_detection.py (dipakai bersama target/,
+    # lihat PROSES.md) - sudah mencakup seluruh selector lama
+    # (Selectors.TWO_FA_SELECTORS, config/login.json) PLUS cek
+    # URL-fragment & body-marker tambahan yang tidak ada di cek lama ini.
+    return await is_two_factor_page(page)
 
 
 async def login_account(

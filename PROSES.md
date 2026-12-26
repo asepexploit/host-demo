@@ -278,7 +278,39 @@ NYATA (bisa ada domain/data pihak ketiga asli). User lalu bilang eksplisit
   TIDAK otomatis tersedia kalau `host-demo` di-clone fresh di mesin lain.
   Ini trade-off yang SENGAJA diterima demi keamanan data pihak ketiga.
 
-Status #2, #3, #4 di atas: BELUM dikerjakan, masih di bagian "Yang
+**#2 - SELESAI**: deteksi Cloudflare/2FA/429 di `random/` disambungkan ke
+`shared/block_detection.py`.
+- Sebelum nyambungin, dicek dulu: `random/config/login.json`'s
+  `two_fa` list ternyata punya selector OTP/verification-code TAMBAHAN
+  yang TIDAK ADA di `shared/selectors.py::TWO_FA_SELECTORS` (field
+  "otp"/"otp_code"/"otpcode"/"verification_code"/dll). Kalau langsung
+  diganti tanpa cek ini, bakal REGRESI (kehilangan cakupan). Fixed:
+  selector-selector itu DIGABUNG DULU ke `shared/selectors.py` (jadi
+  `target/` juga ikut dapat cakupan tambahan ini), baru `random/`
+  disambungkan ke versi shared yang sudah lengkap.
+- `cloudflare_challenge` di JSON vs `shared/selectors.py` isinya SAMA
+  persis (cuma beda urutan) - aman langsung diganti.
+- `random/modules/login.py::_cloudflare_challenge_visible` sekarang
+  delegasi ke `shared.block_detection.is_cloudflare_page` (lebih
+  lengkap - ada body-marker & title-marker tambahan, bukan cuma 1
+  keyword title + selector CSS).
+- `random/core/pipeline.py::_two_fa_visible` sekarang delegasi ke
+  `shared.block_detection.is_two_factor_page`.
+- **Kemampuan BARU ditambahkan ke random/** (sebelumnya TIDAK ADA sama
+  sekali): deteksi rate-limit HTTP 429
+  (`LoginHandler._rate_limited_visible`, dicek di `execute()` tepat
+  setelah cek Cloudflare, sebelum isi form) - pakai
+  `shared.block_detection.is_rate_limited_page`.
+- `_login_error_visible` (pipeline.py) SENGAJA TIDAK disentuh - beda
+  semantik (itu "login gagal karena password salah", BUKAN "block,
+  skip akun ini" seperti CF/2FA/429), dan selector JSON-nya (`*:has-text`,
+  lebih luas dari `div:has-text` di shared) beda cukup signifikan untuk
+  butuh analisis terpisah kalau mau disatukan - ditunda, bukan lupa.
+- Diverifikasi: sanity-check manual (fungsi bisa dipanggil tanpa
+  exception) + regression 29 demo dashboard (hasil identik, nol regresi -
+  perubahan ini tidak menyentuh logic baca stat sama sekali).
+
+Status #3, #4 di atas: BELUM dikerjakan, masih di bagian "Yang
 SENGAJA TIDAK dipaksa jadi shared" / "Keputusan terbuka" di bawah.
 
 ## Keputusan terbuka / belum dijawab user
