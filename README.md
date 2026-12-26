@@ -19,7 +19,7 @@ host-random/
 │   ├── settings.py      # Konfigurasi dari .env
 │   ├── selectors.py     # CSS selectors (login.json, dashboard.json)
 │   ├── fingerprint.py    # Profil fingerprint & stealth (fingerprint.json)
-│   └── accounts.py      # Parser file akun + pencatat situs-berhasil.txt
+│   └── accounts.py      # Parser file akun + pencatat url-random.txt
 ├── core/
 │   ├── browser.py             # Playwright browser manager (Chromium bawaan Playwright)
 │   ├── stealth.py             # Wrapper playwright-stealth
@@ -37,7 +37,7 @@ host-random/
 ├── logs/                 # Log harian otomatis
 ├── data/
 │   ├── accounts-random/  # Taruh file akun .txt di sini (nama bebas) - mode lokal & staging worker
-│   ├── situs-berhasil.txt    # Dicatat otomatis - domain yang terbukti cocok
+│   ├── url-random.txt        # Dicatat otomatis - domain yang terbukti cocok
 │   ├── sudah_diproses.txt    # Ledger anti-duplikat - mode worker
 │   ├── mdcp_pending.txt      # File sisa worker yang belum tuntas (recovery crash)
 │   ├── banned_hosting.txt    # Cache domain banned (menumpuk permanen, hasil claim dari MDCP)
@@ -109,7 +109,7 @@ atau `data/screenshots/success-sepertinya/` (nomor file cocok dengan
 nomor baris di txt-nya).
 
 Setiap akun yang lolos sampai dashboard (status `success` atau `empty`)
-dicatat ke `data/situs-berhasil.txt` (format `domain -> url`) - berguna
+dicatat ke `data/url-random.txt` (format `domain -> url`) - berguna
 untuk tahu domain mana yang panel/form-nya sudah terbukti cocok dengan
 selector proyek ini.
 

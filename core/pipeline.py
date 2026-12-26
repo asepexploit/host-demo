@@ -4,7 +4,7 @@ import shutil
 import uuid
 from datetime import datetime
 
-from config import Settings, Selectors, Account
+from config import Settings, Selectors, Account, UrlRandomRecorder
 from core.banned_hosting import BannedHostingList
 from core.browser import BrowserManager, is_driver_dead
 from core.dedup import ProcessedLedger
@@ -199,6 +199,7 @@ async def login_account(
     progress: Progress,
     ledger: ProcessedLedger | None = None,
     banned: BannedHostingList | None = None,
+    recorder: UrlRandomRecorder | None = None,
 ) -> tuple[Account, str]:
     """Return (account, status) dengan status salah satu dari: 'success'
     (dashboard terkonfirmasi), 'success_sepertinya' (form hilang tapi
@@ -209,7 +210,10 @@ async def login_account(
     Begitu status-nya 'success'/'success_sepertinya', langsung ditulis ke
     file lewat writer.write() di sini juga - TIDAK menunggu akun lain
     selesai dulu. Satu baris ringkasan (progress.log) juga langsung
-    ditulis di sini supaya terminal tidak ada log dobel/tersebar.
+    ditulis di sini supaya terminal tidak ada log dobel/tersebar. Sama
+    juga buat `recorder` (url-random.txt, kalau diisi) - dicatat LANGSUNG
+    begitu status 'success'/'empty' diketahui, BUKAN menunggu seluruh
+    file/batch akun lain selesai dulu.
 
     Kalau `ledger` diisi (dipakai worker.py mode MDCP), akun ini langsung
     ditandai "sudah diproses" begitu selesai dicoba - apapun hasilnya -
@@ -258,10 +262,14 @@ async def login_account(
             verifier = DashboardVerifier(page)
             if await verifier.verify():
                 if await verifier.is_empty_account():
+                    if recorder is not None:
+                        recorder.record(account.url)
                     await progress.log(account, "empty")
                     return await _finish("empty")
                 shot = await capture_screenshot(page)
                 await writer.write(account, "success", shot)
+                if recorder is not None:
+                    recorder.record(account.url)
                 await progress.log(account, "success")
                 return await _finish("success")
 
@@ -348,6 +356,7 @@ async def process_accounts(
     progress: Progress,
     ledger: ProcessedLedger | None = None,
     banned: BannedHostingList | None = None,
+    recorder: UrlRandomRecorder | None = None,
 ) -> list[tuple[Account, str] | BaseException]:
     """Jalankan login_account buat semua akun secara paralel (dibatasi
     Settings.MAX_PARALLEL), browser-nya dipakai bareng (TIDAK dibuka/
@@ -364,7 +373,7 @@ async def process_accounts(
         log.info("%d akun, max %d paralel.", len(accounts), parallel)
 
     tasks = [
-        login_account(browser, acc, semaphore, writer, progress, ledger, banned)
+        login_account(browser, acc, semaphore, writer, progress, ledger, banned, recorder)
         for acc in accounts
     ]
     return await asyncio.gather(*tasks, return_exceptions=True)

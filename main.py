@@ -7,7 +7,7 @@ from config import (
     list_account_files,
     load_account_file,
     delete_account_file,
-    SuccessSiteRecorder,
+    UrlRandomRecorder,
 )
 from core import BrowserManager
 from core.banned_hosting import BannedHostingList
@@ -40,7 +40,7 @@ async def _run_all(
         return {}
 
     results: dict[str, bool] = {}
-    recorder = SuccessSiteRecorder()
+    recorder = UrlRandomRecorder()
     for path in files:
         accounts = load_account_file(path)
         if not accounts:
@@ -48,14 +48,8 @@ async def _run_all(
             continue
 
         log.info("Proses %s (%d akun)...", path, len(accounts))
-        done = await process_accounts(browser, accounts, writer, progress, banned=banned)
+        done = await process_accounts(browser, accounts, writer, progress, banned=banned, recorder=recorder)
         _collect_results(done, results)
-        for item in done:
-            if isinstance(item, BaseException):
-                continue
-            account, status = item
-            if status in ("success", "empty"):
-                recorder.record(account.url)
         delete_account_file(path)
     return results
 

@@ -6,5 +6,5 @@ from config.accounts import (
     list_account_files,
     load_account_file,
     delete_account_file,
-    SuccessSiteRecorder,
+    UrlRandomRecorder,
 )

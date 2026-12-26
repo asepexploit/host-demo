@@ -11,7 +11,7 @@ from utils.paths import DATA_DIR
 log = setup_logger()
 
 _ACCOUNTS_DIR = os.path.join(DATA_DIR, "accounts-random")
-_SITES_BERHASIL_PATH = os.path.join(DATA_DIR, "situs-berhasil.txt")
+_URL_RANDOM_PATH = os.path.join(DATA_DIR, "url-random.txt")
 
 _URL_RE = re.compile(
     r"(?:https?://|www\.)"          # http:// https:// www.
@@ -138,16 +138,16 @@ def _site_key_from_url(url: str) -> str:
     return netloc.split(":")[0] if netloc else url
 
 
-class SuccessSiteRecorder:
+class UrlRandomRecorder:
     """Begitu akun lolos sampai dashboard dan Services/Domains BERHASIL
     dibaca (status 'success' atau 'empty' - keduanya tandanya verifikasi
     dashboard sukses, entah hasil angkanya 0 atau lebih), URL login-nya
-    dicatat ke data/situs-berhasil.txt (format 'domain -> url'). Berguna
-    buat tahu domain mana yang panel/formnya sudah terbukti cocok dengan
+    dicatat ke data/url-random.txt (format 'domain -> url'). Berguna buat
+    tahu domain mana yang panel/formnya sudah terbukti cocok dengan
     selector proyek ini. Duplikat (domain yang sama sudah pernah tercatat,
     baik dari sesi ini atau run sebelumnya) di-skip - tidak ditulis dobel."""
 
-    def __init__(self, path: str = _SITES_BERHASIL_PATH):
+    def __init__(self, path: str = _URL_RANDOM_PATH):
         self._path = path
         self._seen: set[str] = set()
         self._load()
