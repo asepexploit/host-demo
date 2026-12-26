@@ -2,6 +2,13 @@
 sama persis polanya seperti BannedHostingList punya random/, tapi 2 kolom
 (domain + url), bukan 1 kolom domain polos.
 
+Tabelnya BIASANYA sama persis dengan tabel "url_random" milik random/
+(MDCP_TABLE_API_KEY_URL_RANDOM di host-random/.env) - itu tabel yang
+diisi random/ tiap akun lolos verifikasi dashboard (domain+url TERBUKTI
+cocok selector, lihat random/config/accounts.py::UrlRandomRecorder),
+skema kolomnya PERSIS sama ({"domain":..., "url":...}) - jadi modul ini
+tinggal BACA tabel yang sama, bukan tabel baru terpisah.
+
 MURNI BACA (GET /tables/rows, SELECT doang di sisi server) - TIDAK PERNAH
 mengklaim/mengubah baris apa pun, aman dipanggil berkali-kali oleh berapa
 pun banyak instance checker sekaligus. Baris baru (domain belum ada di

@@ -124,7 +124,14 @@ def mdcp_table_configured(category: str) -> bool:
 # Baris baru (domain belum ada di host_formatted.txt lokal) DITAMBAHKAN
 # (menumpuk), BUKAN menimpa - file lokal manual tetap bisa dipakai
 # bareng. Kosong = fitur ini nonaktif, host_formatted.txt murni manual
-# seperti sebelumnya. Lihat app/host_formatted_sync.py.
+# seperti sebelumnya.
+#
+# Biasanya diisi key YANG SAMA dengan random/'s
+# MDCP_TABLE_API_KEY_URL_RANDOM (host-random/.env) - itu tabel
+# "url_random" yang sudah diisi random/ tiap akun lolos verifikasi
+# dashboard (domain+url TERBUKTI cocok selector), skema kolomnya PERSIS
+# sama ({"domain":..., "url":...}) - jadi target/ tinggal BACA tabel
+# yang sama, bukan bikin tabel baru. Lihat app/host_formatted_sync.py.
 MDCP_TABLE_KEY_HOST_FORMATTED = os.environ.get("MDCP_TABLE_KEY_HOST_FORMATTED", "").strip()
 MDCP_HOST_FORMATTED_POLL_INTERVAL = int(os.environ.get("MDCP_HOST_FORMATTED_POLL_INTERVAL", "300"))
 
