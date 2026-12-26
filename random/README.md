@@ -1,5 +1,14 @@
 # Host-Random - Auto Login Hosting (Mode Random)
 
+> **Catatan (repo `host-demo`)**: folder ini sekarang bagian dari
+> `host-demo/` (lihat [README root](../README.md)), bukan repo standalone
+> lagi. `modules/dashboard.py` sekarang delegasi ke `../shared/dashboard.py`,
+> dan deteksi Cloudflare/2FA/429 di `modules/login.py`/`core/pipeline.py`
+> delegasi ke `../shared/block_detection.py` — lihat README root sebelum
+> ubah logic deteksi di situ. Fixture testing `contoh/` SENGAJA tidak ada
+> di git (data sensitif, harus di-copy manual lokal). Sisanya di bawah
+> (cara setup/jalankan dari dalam folder ini) tetap berlaku apa adanya.
+
 Versi standalone yang difokuskan HANYA pada "Mode Random": tiap baris akun
 sudah lengkap bawa URL login-nya sendiri (`url|username|password`), tidak
 ada mapping `url.txt` seperti Mode Target di proyek `Host` yang lebih

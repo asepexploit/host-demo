@@ -1,5 +1,14 @@
 # DataHost — Checker
 
+> **Catatan (repo `host-demo`)**: folder ini sekarang bagian dari `host-demo/`
+> (lihat [README root](../README.md)). Bagian di bawah soal "repo GitHub
+> hanya checker ini, flat" / clone langsung ke `C:\DataHost\` itu warisan
+> dari saat ini masih repo standalone sendiri — **sudah tidak berlaku**.
+> `app/dashboard.py` dan sebagian `app/selectors.py` sekarang cuma
+> re-export dari `../shared/` — lihat README root sebelum ubah logic
+> deteksi. Bagian cara jalankan script dari dalam folder `target/` di
+> bawah tetap berlaku apa adanya.
+
 Di mesin ini, semua isi checker ada di dalam folder `target/` (`app/`, `datahost.py`, `.env`,
 `logs/`, dst). Jalankan semua perintah di bawah dari DALAM folder `target/` — path relatif seperti
 `.env`, `logs/`, `data-folder/` dibaca relatif terhadap working directory saat script dijalankan.

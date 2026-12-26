@@ -310,7 +310,15 @@ NYATA (bisa ada domain/data pihak ketiga asli). User lalu bilang eksplisit
   exception) + regression 29 demo dashboard (hasil identik, nol regresi -
   perubahan ini tidak menyentuh logic baca stat sama sekali).
 
-Status #3, #4 di atas: BELUM dikerjakan, masih di bagian "Yang
+**#4 - SELESAI**: README root `host-demo/README.md` dibuat - jelaskan
+struktur `target/`+`random/`+`shared/`, beda arsitektur 2 sistem, apa
+yang boleh/tidak boleh diubah di `shared/`, dan pointer ke `PROSES.md`.
+Juga ditambah catatan banner singkat di `target/README.md` dan
+`random/README.md` yang bilang README lama itu sebagian warisan dari
+saat masih repo standalone (bagian clone/struktur-repo-GitHub-sendiri
+sudah tidak berlaku, bagian cara-jalankan-script masih berlaku).
+
+Status #3 di atas: BELUM dikerjakan, masih di bagian "Yang
 SENGAJA TIDAK dipaksa jadi shared" / "Keputusan terbuka" di bawah.
 
 ## Keputusan terbuka / belum dijawab user
