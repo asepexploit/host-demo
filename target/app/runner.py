@@ -4,6 +4,7 @@ import asyncio
 import os
 import random
 import sys
+import time
 
 from colorama import Fore, Style, init
 from playwright.async_api import async_playwright
@@ -15,12 +16,15 @@ from app.config import (
     HEADLESS,
     HOST_FILE,
     IDLE_SLEEP_SECONDS,
+    MDCP_HOST_FORMATTED_POLL_INTERVAL,
     MDCP_POLL_INTERVAL,
     SEMAPHORE_LIMIT,
     TIMEOUT_MS,
     load_whmcs_keywords,
     mdcp_configured,
+    mdcp_host_formatted_configured,
 )
+from app.host_formatted_sync import sync_host_formatted
 from app.loaders import (
     collect_tasks,
     ensure_log_dir,
@@ -44,6 +48,10 @@ async def main() -> None:
     ensure_log_dir()
     checked_accounts = load_checked_accounts()
     sem = asyncio.Semaphore(SEMAPHORE_LIMIT)
+    # Fallback timer saja (bukan jadwal presisi) - 0.0 supaya sync pertama
+    # SELALU langsung jalan begitu loop dimulai, tidak nunggu interval
+    # penuh dulu. Sama pola dengan random/worker.py::last_banned_sync.
+    last_host_formatted_sync = 0.0
 
     while True:
         mdcp_batch_paths: list[str] = []
@@ -53,6 +61,12 @@ async def main() -> None:
                 print(Fore.YELLOW + f"[!] MDCP: antrian kosong — menunggu {MDCP_POLL_INTERVAL}s...")
                 await asyncio.sleep(MDCP_POLL_INTERVAL)
                 continue
+
+        if mdcp_host_formatted_configured() and (
+            time.monotonic() - last_host_formatted_sync >= MDCP_HOST_FORMATTED_POLL_INTERVAL
+        ):
+            await asyncio.to_thread(sync_host_formatted)
+            last_host_formatted_sync = time.monotonic()
 
         try:
             if not os.path.exists(HOST_FILE):

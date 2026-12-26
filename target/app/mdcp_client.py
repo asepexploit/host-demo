@@ -66,6 +66,26 @@ class MdcpClient:
         print(Fore.CYAN + "[*] MDCP: baris diterima panel")
         return result
 
+    def list_rows(self, page_size: int = 200) -> list[dict]:
+        """Baca SEMUA baris tabel (lintas halaman kalau perlu) - MURNI BACA
+        (GET, SELECT doang di sisi server), TIDAK PERNAH mengklaim/mengubah
+        baris apa pun. Aman dipanggil berkali-kali oleh berapa pun banyak
+        instance checker sekaligus - semua selalu lihat daftar yang sama
+        persis, tidak ada yang "kehabisan" karena tidak ada yang diklaim."""
+        rows: list[dict] = []
+        page = 1
+        while True:
+            body = self._request(
+                "GET", "/tables/rows", params={"page": page, "page_size": page_size},
+            ).json()
+            items = body.get("items", [])
+            rows.extend(items)
+            total = body.get("total", len(rows))
+            if not items or len(rows) >= total:
+                break
+            page += 1
+        return rows
+
     def download(self, file: dict, folder: str | Path) -> Path:
         """Download, verifikasi checksum, simpan, lalu confirm. Nama diberi
         awalan ID (8 karakter) supaya tidak saling menimpa antar file MDCP

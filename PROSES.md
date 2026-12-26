@@ -563,6 +563,53 @@ demo26/demo27 (sama, `DULU=True SEKARANG=False`) + regression 29 demo
 penuh (hasil `detect_dashboard_stats`/`get_stats` identik - fix ini
 cuma ubah KLASIFIKASI di `pipeline.py`, bukan logic baca angka).
 
+## Fitur baru: target/'s host_formatted.txt sync dari MDCP (seperti banned_hosting)
+
+User minta: `target/`'s `host_formatted.txt` (daftar domain->url yang
+dicek, sebelumnya MURNI file manual) harusnya bisa ditarik dari MDCP
+juga, sama pola seperti `random/`'s `BannedHostingList` (GET-only, cache
+lokal, auto-sync berkala) - bedanya `host_formatted.txt` butuh 2 kolom
+(domain + url), bukan 1 kolom domain polos kayak `banned_hosting.txt`.
+
+Ditanya dulu ke user 2 hal penting (dijawab lewat `AskUserQuestion`):
+1. Format tabel: **2 kolom domain+url** (bukan 1 string gabungan).
+2. Hasil tarikan MDCP **digabung/ditambahkan** ke file lokal yang sudah
+   ada (BUKAN menggantikan total), dengan **dedup** (domain yang sudah
+   ada - baik dari sync sebelumnya maupun ditaruh manual - tidak ditulis
+   dobel).
+
+Diimplementasi (pola SENGAJA dicocokkan ke konvensi `target/` yang
+sudah ada - `requests` sync + `MdcpClient`, BUKAN `httpx` async seperti
+`random/`, supaya konsisten 1 gaya per sistem):
+- `app/mdcp_client.py::MdcpClient.list_rows()` - method GET paginated
+  baru (`GET /tables/rows`), MURNI BACA, tidak pernah klaim/ubah baris
+  (pola sama persis `random/`'s `_fetch_all_rows`).
+- `app/config.py` += `MDCP_TABLE_KEY_HOST_FORMATTED`,
+  `MDCP_HOST_FORMATTED_POLL_INTERVAL` (default 300s),
+  `mdcp_host_formatted_configured()`. Kosong = fitur nonaktif,
+  `host_formatted.txt` murni manual seperti sebelumnya.
+- `app/host_formatted_sync.py` (BARU) - `sync_host_formatted()`: baca
+  SEMUA baris tabel MDCP, baca ULANG `host_formatted.txt` dari disk tiap
+  kali dipanggil (BUKAN cache in-memory permanen - supaya domain yang
+  ditambah manual SAAT checker lagi jalan tetap kehitung), skip domain
+  yang sudah ada (case-insensitive), APPEND (bukan overwrite) baris
+  baru format `"domain -> url"` (format yang SAMA persis dibaca
+  `app/loaders.py::load_targets()`, tidak perlu ubah parser itu).
+  TIDAK PERNAH raise (kegagalan sync tidak boleh menggagalkan loop
+  checker, pola sama `BannedHostingList.sync()`).
+- `app/runner.py` - dipanggil 1x per loop SEBELUM `load_targets()`,
+  di-throttle pakai timer `MDCP_HOST_FORMATTED_POLL_INTERVAL` (pola
+  sama `random/worker.py::last_banned_sync` - "fallback timer", bukan
+  jadwal presisi), dibungkus `asyncio.to_thread()` (karena
+  `requests` sync, bukan `httpx` async).
+
+Diverifikasi: compile check semua file + test mock (tanpa server MDCP
+asli - `MdcpClient.list_rows()` di-mock manual) yang membuktikan: (a)
+domain duplikat (sudah ada di file) di-skip, (b) duplikat DALAM 1 batch
+yang sama juga di-skip (cuma ditulis 1x), (c) baris format tidak
+dikenal dilewati tanpa crash, (d) sync kedua kalinya idempotent (0
+baris baru ditambah).
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

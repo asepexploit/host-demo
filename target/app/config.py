@@ -117,6 +117,22 @@ def mdcp_table_configured(category: str) -> bool:
     return False
 
 
+# Tabel Data Host KHUSUS berisi domain+url target (opsional, arah
+# sebaliknya dari MDCP_TABLE_KEY_SUCCESS/SSIAPA di atas - ini BACA/GET
+# doang, TIDAK PERNAH mengklaim/mengubah baris) - sama seperti
+# BannedHostingList punya random/, tapi 2 kolom (domain, url), bukan 1.
+# Baris baru (domain belum ada di host_formatted.txt lokal) DITAMBAHKAN
+# (menumpuk), BUKAN menimpa - file lokal manual tetap bisa dipakai
+# bareng. Kosong = fitur ini nonaktif, host_formatted.txt murni manual
+# seperti sebelumnya. Lihat app/host_formatted_sync.py.
+MDCP_TABLE_KEY_HOST_FORMATTED = os.environ.get("MDCP_TABLE_KEY_HOST_FORMATTED", "").strip()
+MDCP_HOST_FORMATTED_POLL_INTERVAL = int(os.environ.get("MDCP_HOST_FORMATTED_POLL_INTERVAL", "300"))
+
+
+def mdcp_host_formatted_configured() -> bool:
+    return bool(MDCP_URL and MDCP_TABLE_KEY_HOST_FORMATTED)
+
+
 def load_whmcs_keywords() -> set[str]:
     """Muat keyword WHMCS admin dari file konfigurasi."""
     keywords: set[str] = set()
