@@ -139,7 +139,17 @@ async def _detect_via_action_links(page) -> tuple[bool, int | None, int | None]:
     domains_count: int | None = None
     detected = False
 
-    for href_key, label in (("action=services", "services"), ("action=domains", "domains")):
+    # "action=products" DITAMBAH sebagai alias href KHUSUS buat "services" -
+    # sebagian tema WHMCS nge-link tile Services-nya ke clientarea.php?
+    # action=products (bukan action=services). Diverifikasi aman ditambah:
+    # satu-satunya kemunculan "action=products" di 29 demo (demo23) ada di
+    # link sidebar NAV biasa (class="", bukan class="tile"), jadi tidak
+    # akan ketangkap selector a.tile[href*=...] di bawah. HANYA fallback
+    # (dicoba SETELAH "action=services" gagal) - bukan dicoba independen -
+    # supaya kalau 1 halaman kebetulan punya KEDUANYA (tile asli lewat
+    # action=services + link promosi lain lewat action=products), yang
+    # dipakai tetap tile asli, bukan ketuker/ketimpa link lain.
+    for href_keys, label in ((("action=services", "action=products"), "services"), (("action=domains",), "domains")):
         # "div[class*='col...']" SENGAJA DIHAPUS dari daftar di bawah -
         # 2x kejadian nyata selector itu salah tangkap container yang
         # kelewat BESAR (bukan 1 tile spesifik): pertama "grid-cols-2"
@@ -149,21 +159,24 @@ async def _detect_via_action_links(page) -> tuple[bool, int | None, int | None]:
         # bukan tile kecil). Lapis 4 (_find_tile_stat, generic tile scan)
         # sudah cukup akurat jadi fallback-nya, tanpa perlu heuristik ini.
         container = None
-        for sel in (
-            f"a.tile[href*='{href_key}']",
-            f".tile:has(a[href*='{href_key}'])",
-            f".service-section:has(a[href*='{href_key}'])",
-            # Class "stat-card"/".vx-command-bar" DIVERIFIKASI unik ke 1
-            # tema masing-masing (tidak ketemu di demo lain manapun) -
-            # aman ditambah tanpa resiko nabrak tema lain seperti
-            # "div[class*=col]"/"a[href*=...]:has(strong)" yang DULU
-            # pernah dicoba lalu dibatalkan (lihat komentar di atas).
-            f"a.stat-card[href*='{href_key}']",
-            f".vx-command-bar a[href*='{href_key}']",
-        ):
-            loc = page.locator(sel)
-            if await loc.count() > 0:
-                container = loc.first
+        for href_key in href_keys:
+            for sel in (
+                f"a.tile[href*='{href_key}']",
+                f".tile:has(a[href*='{href_key}'])",
+                f".service-section:has(a[href*='{href_key}'])",
+                # Class "stat-card"/".vx-command-bar" DIVERIFIKASI unik ke 1
+                # tema masing-masing (tidak ketemu di demo lain manapun) -
+                # aman ditambah tanpa resiko nabrak tema lain seperti
+                # "div[class*=col]"/"a[href*=...]:has(strong)" yang DULU
+                # pernah dicoba lalu dibatalkan (lihat komentar di atas).
+                f"a.stat-card[href*='{href_key}']",
+                f".vx-command-bar a[href*='{href_key}']",
+            ):
+                loc = page.locator(sel)
+                if await loc.count() > 0:
+                    container = loc.first
+                    break
+            if container:
                 break
 
         if not container:

@@ -371,6 +371,51 @@ bagian struktur lain (mis. kalau angka "0" dirender beda, atau ada
 elemen tersembunyi lain yang kebetulan ikut cocok `:scope > span`) yang
 tidak kelihatan dari potongan kecil ini.
 
+## Tema baru 2: panel Rusia (swiper tile, href action=products buat Services)
+
+User paste potongan HTML LAIN lagi (bukan dari 29 demo corpus) - panel
+WHMCS Rusia, tile pakai struktur `.stat`/`.title` yang SEBENARNYA sudah
+match selector lama, tapi 2 hal baru bikin tetap gagal:
+
+1. Tile Services di-link ke `clientarea.php?action=products` (BUKAN
+   `action=services` seperti WHMCS default) - lapis 1
+   (`_detect_via_action_links`) cuma tahu `action=services`/
+   `action=domains`, jadi tile ini TIDAK PERNAH ketemu untuk Services.
+   Lebih parah lagi: begitu lapis 1 berhasil ketemu Domains (href-nya
+   `action=domains`, normal), `detected` langsung True dan SELURUH fungsi
+   return - lapis 2/3/4 yang mungkin bisa nemu Services lewat keyword
+   TIDAK PERNAH dicoba sama sekali. Services jadi permanen `None`
+   walau datanya sebenarnya ada & gampang dibaca.
+2. Judulnya "Сервисы" (bahasa Rusia) - kata ini TIDAK ada di
+   `SERVICE_TITLE_KEYWORDS` (yang ada cuma "услуг"/"услуги", akar kata
+   beda dari "сервис").
+
+Dicek dulu (WAJIB sebelum nambah alias href generik kayak "action=
+products" - rawan nabrak link LAIN yang tidak terkait, mis. tombol
+"Order New Service"): grep "action=products" ke 29 demo - cuma 1
+kemunculan (demo23), itu pun link sidebar nav biasa (`class=""`, BUKAN
+`class="tile"`) - aman ditambah scoped ke `a.tile[href*=...]` tanpa
+resiko ketuker.
+
+Fixed:
+- `shared/dashboard.py::_detect_via_action_links` - loop href per label
+  diubah jadi LIST alias per label (`("action=services", "action=
+  products")` buat "services", bukan cuma 1 href_key per label kayak
+  dulu). "action=products" HANYA fallback - dicoba SETELAH "action=
+  services" gagal ketemu, bukan dicoba independen, supaya kalau 1
+  halaman kebetulan punya KEDUANYA, tile asli (action=services) yang
+  tetap dipakai, bukan ketuker.
+- `shared/selectors.py::SERVICE_TITLE_KEYWORDS` += "сервис", "сервисы"
+  (akar kata Rusia terpisah dari "услуг"/"услуги" yang sudah ada).
+
+Diverifikasi: file HTML sintetis dari potongan user (struktur swiper
+asli, nilai di-set beda dari literal "0" di snippet - Services=4,
+Domains=2 - supaya bisa pastikan BENERAN kebaca, bukan kebetulan cocok)
+sekarang `detected=True services=4 domains=2`. PLUS regression 29 demo
+asli (hasil identik persis, termasuk demo23 yang punya kemunculan
+"action=products" - tetap `services=1 domains=1` seperti sebelumnya,
+tidak ketuker).
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

@@ -598,6 +598,8 @@ SERVICE_TITLE_KEYWORDS = [
     # Russian / Ukrainian (common hosting panels)
     "услуг",
     "услуги",
+    "сервис",
+    "сервисы",
     "хостинг",
     "продукт",
     # Polish / Czech / Scandinavian
