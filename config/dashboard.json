@@ -7,7 +7,9 @@
     ".text-\\[10px\\]",
     ".text-\\[20px\\]",
     ".hosting-panal",
-    ".host-user"
+    ".host-user",
+    ".nx-ca-stat-tile",
+    ".nx-ca-stat-grid"
   ],
   "stats": [
     "span.counter",
