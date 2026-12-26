@@ -1,3 +1,8 @@
 __pycache__/
 *.pyc
 .env
+
+# Data uji 29 demo dashboard WHMCS nyata (hasil "Save As" akun asli,
+# bisa berisi domain/data pihak ketiga sebenarnya) - SENGAJA local-only,
+# JANGAN pernah dipush ke GitHub. Lihat PROSES.md.
+random/contoh/

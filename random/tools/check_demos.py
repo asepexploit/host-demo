@@ -21,7 +21,11 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_RANDOM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _RANDOM_ROOT)
+# shared/ ada di root host-demo/ (satu level lagi di atas random/) -
+# dibutuhkan karena modules/dashboard.py sekarang import shared.dashboard.
+sys.path.insert(0, os.path.dirname(_RANDOM_ROOT))
 
 from playwright.async_api import async_playwright
 
