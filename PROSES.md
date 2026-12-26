@@ -326,6 +326,51 @@ apa adanya"** - kedua repo TETAP writable/aktif, TIDAK ada perubahan apa
 pun (tidak di-archive, tidak ditambah catatan). Masing-masing tetap
 punya branch `main-backup` dari sebelum sesi restrukturisasi ini mulai.
 
+## Tema baru: "Proservice" (ditemukan dari potongan HTML yang di-paste user)
+
+User paste potongan HTML dashboard yang BELUM ada di 29 demo corpus -
+tema WHMCS custom bernama kelas CSS "Proservice". Strukturnya:
+```html
+<a href="clientarea.php?action=services" class="tile">
+    <div class="num"><span>N</span><div><img ...></div></div>
+    <span>Services</span>
+</a>
+```
+Belum didukung sebelumnya: keempat lapis deteksi sama sekali tidak kena
+- `.tile` DIKENALI sebagai container, tapi label-nya `<span>` POLOS tanpa
+class apa pun (tidak match `TITLE_SELECTOR` manapun), dan angkanya
+bersarang di `.num > span` (tidak match `STAT_SELECTOR` manapun).
+
+Cek dulu (WAJIB sebelum nambah selector, lihat histori sesi
+sebelumnya): class `.num` di-grep ke semua 29 file demo - TIDAK ketemu
+sama sekali, aman ditambah tanpa resiko nabrak tema lain.
+
+Fixed - ditambah ke `shared/selectors.py`:
+- `STAT_SELECTOR` += `:scope > div.num > span` (angka).
+- `TITLE_SELECTOR` += `:scope > span` (label - span POLOS level-atas,
+  SAUDARA dari `div.num`, bukan di dalamnya, jadi tidak ketuker sama
+  span angka yang bersarang 2 level).
+- `:scope >` (bukan `.tile >`) - WAJIB, pola sama seperti kasus
+  `h1.timer` demo16 dulu: saat dievaluasi via `tile.locator(...)`, tile
+  itu SENDIRI sudah elemen `.tile`, jadi prefix `.tile >` akan minta
+  ancestor `.tile` LAGI di dalam scope (tidak pernah ada, tidak akan
+  match).
+
+User cuma kirim potongan HTML (bukan file lengkap) - dibuat file HTML
+sintetis sendiri di scratchpad (4 tile: Services=3, Domains=1,
+Tickets=0, Invoices=5) buat verifikasi. Diverifikasi: `detect_dashboard_
+stats()` sekarang balikin `detected=True services=3 domains=1` dari
+file sintetis itu, PLUS regression 29 demo asli (hasil identik, nol
+regresi - `:scope > span` yang cukup generik ternyata TIDAK nabrak satu
+pun tema lain yang sudah didukung).
+
+**Catatan**: karena yang diverifikasi cuma dari snippet+file sintetis
+(bukan dashboard WHMCS asli lengkap), kalau nanti dapat file lengkap
+tema "Proservice" ini, sebaiknya di-test ulang beneran - jaga-jaga ada
+bagian struktur lain (mis. kalau angka "0" dirender beda, atau ada
+elemen tersembunyi lain yang kebetulan ikut cocok `:scope > span`) yang
+tidak kelihatan dari potongan kecil ini.
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

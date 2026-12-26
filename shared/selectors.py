@@ -452,7 +452,14 @@ STAT_SELECTOR = (
     # ".dashboard-tile", prefix itu akan minta ancestor ".dashboard-tile"
     # LAGI di dalam scope-nya (tidak pernah ada), jadi tidak akan match.
     r"h1.timer, "
-    r".cloud-metric-value"
+    r".cloud-metric-value, "
+    # Tema "Proservice" - <a class="tile"><div class="num"><span>N</span>
+    # ...</div><span>Label</span></a>. ".num" diverifikasi unik (tidak
+    # ketemu di tema lain manapun). ":scope >" WAJIB (bukan ".tile >") -
+    # sama alasan "h1.timer" di atas: saat dievaluasi via tile.locator(...),
+    # tile itu SENDIRI sudah elemen ".tile"-nya, jadi ".tile > ..." akan
+    # minta ancestor ".tile" LAGI di dalam scope (tidak pernah ada).
+    r":scope > div.num > span"
 )
 TITLE_SELECTOR = (
     r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, "
@@ -467,7 +474,12 @@ TITLE_SELECTOR = (
     # dalam scope tile yang DIEVALUASI (tile itu sendiri sudah
     # ".dashboard-tile"), jadi tidak pernah match.
     r"h1.timer ~ p, "
-    r".cloud-metric-label"
+    r".cloud-metric-label, "
+    # Tema "Proservice" (lihat STAT_SELECTOR) - label-nya <span> POLOS,
+    # langsung anak dari .tile (SAUDARA dari div.num, BUKAN di dalamnya) -
+    # ":scope > span" cuma kena span level-atas ini, TIDAK kena span
+    # angka yang bersarang 2 level di dalam div.num.
+    r":scope > span"
 )
 # Layout WHMCS lain (mis. "Serviços 1 / Ativo 0") - judul & angka total
 # digabung di <h4>, angka yang BENERAN dipakai ada di baris "Ativo"/
