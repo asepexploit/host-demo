@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.pyc
+
+logs/
+data/accounts-random/*
+!data/accounts-random/.gitkeep
+data/hasil/
+data/screenshots/
+data/url-random.txt
+data/sudah_diproses.txt
+data/mdcp_pending.txt
+data/banned_hosting.txt
