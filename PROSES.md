@@ -160,7 +160,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
       return None, None` dulu. Diverifikasi ulang, hasil sekarang benar
       (demo11/13/16/26/27 kembali `empty=False`, konsisten sebelum refactor).
 - [x] `python -m py_compile` semua file yang diubah — semua OK
-- [ ] Commit + push ke `host-demo` — belum (lanjut setelah ini)
+- [x] Commit + push ke `host-demo` — SELESAI, commit `e1a382b`, branch `main`
 
 ## Keputusan terbuka / belum dijawab user
 - `contoh/` (29 demo HTML, ~55MB) masih belum diputuskan: commit permanen
