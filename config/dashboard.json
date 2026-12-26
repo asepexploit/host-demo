@@ -11,7 +11,12 @@
     ".nx-ca-stat-tile",
     ".nx-ca-stat-grid",
     ".ca-metric",
-    ".ca-metrics"
+    ".ca-metrics",
+    ".vx-command-bar",
+    ".quick-btn",
+    ".homepage-feat",
+    ".dashboard-tile",
+    ".client__area__proforomance__box__body"
   ],
   "stats": [
     "span.counter",

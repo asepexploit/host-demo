@@ -97,19 +97,28 @@ class DashboardVerifier:
         ".dashboard-widget, .dashboard-home-stat, .rounded-2xl, "
         ".hosting-panal, .dash-tile, .card, .card-body, .widget, .panel, "
         ".panel-body, .box, .summary-box, .overview-box, .dashboard-card, "
-        ".stat-card, .nx-ca-stat-tile, .ca-metric"
+        ".stat-card, .nx-ca-stat-tile, .ca-metric, "
+        # ".../box" (bukan "/box__body") SENGAJA tidak dipakai - wrapper
+        # terluarnya juga punya badge lain (mis. "167 Pending Domains")
+        # yang nempel di sebelah kotak statistik, bukan bagian dari
+        # kotak itu sendiri. Kalau tile-nya se-wrapper terluar, badge
+        # itu ikut ke-scan jadi stat_el match (lewat "strong" generik
+        # di _STAT_SELECTOR) dan KETUKAR sama angka statistik aslinya.
+        # "/box__body" scope-nya cuma 2 <h6> (angka + label) doang.
+        ".client__area__proforomance__box__body, "
+        ".quick-btn, .homepage-feat, .dashboard-tile"
     )
     _STAT_SELECTOR = (
         r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, "
         r".dashboard-home-stat__value, .text-\[20px\], .host-user, "
         r".dash-stat, .badge, .label, .count, .number, span.value, strong, "
-        r".nx-ca-stat-num, .ca-metric-val"
+        r".nx-ca-stat-num, .ca-metric-val, .qty"
     )
     _TITLE_SELECTOR = (
         r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, "
         r".widgetTitle, .dashboard-home-stat__title, .text-\[10px\], "
         r".card-title, .widget-title, .panel-title, .box-title, h5, h6, "
-        r".nx-ca-stat-label, .ca-metric-lbl"
+        r".nx-ca-stat-label, .ca-metric-lbl, .quick-btn-title, .desc"
     )
     # Layout WHMCS lain (mis. "Serviços 1 / Ativo 0") - judul & angka total
     # digabung di <h4>, angka yang BENERAN dipakai ada di baris "Ativo"/
@@ -239,6 +248,18 @@ class DashboardVerifier:
             f"a.tile[href*='{href_key}']",
             f".tile:has(a[href*='{href_key}'])",
             f".service-section:has(a[href*='{href_key}'])",
+            # Sempat dicoba tambah "a[href*='{href_key}']:has(...)" (buat
+            # tangkap <a> tanpa class yang langsung bungkus <strong>N</
+            # strong>) - DIHAPUS lagi. 2x kejadian nyata: versi longgar
+            # (:has ke SEMUA keturunan) ketuker ambil badge TIDAK TERKAIT
+            # yang nempel di section lain tapi sama-sama di bawah <a>
+            # yang sama (mis. "198 Pending Product/Services"); versi
+            # ketat (anak LANGSUNG doang) malah GAGAL nangkep widget asli
+            # yang strong-nya dibungkus 1 <div> dulu (nyata: "Active
+            # services: 9"). Tidak ada aturan sederhana yang aman buat
+            # SEMUA variasi tema - lebih aman balikin None (tidak tahu)
+            # daripada terus nebak dan berisiko salah di tema lain yang
+            # belum pernah ketemu.
         ):
             loc = self.page.locator(sel)
             try:
@@ -256,16 +277,101 @@ class DashboardVerifier:
         try:
             stat_el = container.locator(".stat")
             if await stat_el.count() > 0:
-                return _extract_int((await stat_el.first.inner_text()).strip()) or 0
+                digit = _extract_int((await stat_el.first.inner_text()).strip())
+                if digit is not None:
+                    return digit
+        except Exception:
+            pass
+        try:
+            # _STAT_SELECTOR (lebih luas dari ".stat" literal) - dicoba
+            # SETELAHNYA biar tema yang literal pakai class ".stat" tetap
+            # diprioritaskan (lebih presisi), baru fallback ke tag umum
+            # (strong, h3, dst) kalau ".stat" tidak ada.
+            stat_el2 = container.locator(self._STAT_SELECTOR)
+            if await stat_el2.count() > 0:
+                digit = _extract_int(await self._first_nonempty_text(stat_el2))
+                if digit is not None:
+                    return digit
         except Exception:
             pass
         try:
             title_el = container.locator(".title")
             if await title_el.count() > 0:
-                return _extract_int((await title_el.first.inner_text()).strip()) or 0
+                digit = _extract_int((await title_el.first.inner_text()).strip())
+                if digit is not None:
+                    return digit
         except Exception:
             pass
-        return 0
+        # Container KETEMU tapi angkanya tidak ketemu di mana pun - JANGAN
+        # nebak 0 (lihat komentar panjang di _stat_via_tile_scan soal
+        # kenapa menebak 0 itu bahaya kalau akun sebenarnya tidak kosong).
+        return None
+
+    @staticmethod
+    async def _first_nonempty_text(
+        locator, max_candidates: int = 6, skip_pure_digits: bool = False
+    ) -> str:
+        """_TITLE_SELECTOR/_STAT_SELECTOR SENGAJA gabungan banyak tag beda
+        (h2, h3, h4, h5, h6, dst) via OR - cocok buat macam-macam tema,
+        tapi akibatnya kalau 1 tile punya BEBERAPA elemen yang cocok
+        selector itu, `.first` Playwright ambil yang PALING AWAL di urutan
+        DOM, BUKAN yang paling masuk akal. Nyata ditemukan: tile pakai
+        <h2><i class="ikon"></i></h2> (cuma ikon, teks KOSONG) SEBELUM
+        <h6>Services</h6> (judul asli) - `.first` ambil <h2> yang kosong,
+        title_text jadi "" dan tile itu ke-skip padahal datanya ada.
+        Ambil kandidat pertama yang teksnya TIDAK KOSONG, bukan cuma yang
+        pertama muncul di DOM.
+
+        skip_pure_digits=True (dipakai buat ambil JUDUL, bukan angka) -
+        lewati dulu kandidat yang isinya angka MURNI. Nyata ditemukan:
+        tema lain pakai TAG SAMA (<h6>) buat angka DAN label-nya (beda
+        cuma di class), mis. <h6 class="...">10</h6><h6 class="...">
+        Domains</h6> - keduanya sama-sama cocok _TITLE_SELECTOR (h6).
+        Tanpa guard ini, "10" (angka asli) kepilih duluan dikira judul,
+        "Domains" (judul asli) tidak pernah kebaca, tile jadi ke-skip
+        total. Kalau SEMUA kandidat ternyata angka murni (jarang -
+        theme yang benar-benar tidak punya teks label sama sekali),
+        tetap pakai yang pertama ketemu supaya tidak kehilangan info."""
+        try:
+            count = await locator.count()
+        except Exception:
+            return ""
+        first_digit_fallback = ""
+        for i in range(min(count, max_candidates)):
+            try:
+                text = (await locator.nth(i).text_content() or "").strip()
+            except Exception:
+                continue
+            if not text:
+                continue
+            if skip_pure_digits and text.isdigit():
+                if not first_digit_fallback:
+                    first_digit_fallback = text
+                continue
+            return text
+        return first_digit_fallback
+
+    @staticmethod
+    async def _first_digit_text(locator, max_candidates: int = 6) -> str:
+        """Kebalikan dari skip_pure_digits=True di atas - cari kandidat
+        yang isinya angka MURNI. Dipakai sebagai fallback kalau
+        _STAT_SELECTOR tidak ketemu APA PUN dalam tile (tema yang pakai
+        TAG SAMA buat angka & label, mis. <h6>10</h6><h6>Domains</h6> -
+        keduanya cuma match _TITLE_SELECTOR, _STAT_SELECTOR tidak match
+        h6 sama sekali). Angkanya kemungkinan nyelip di antara kandidat
+        _TITLE_SELECTOR juga - dicari di situ."""
+        try:
+            count = await locator.count()
+        except Exception:
+            return ""
+        for i in range(min(count, max_candidates)):
+            try:
+                text = (await locator.nth(i).text_content() or "").strip()
+            except Exception:
+                continue
+            if text.isdigit():
+                return text
+        return ""
 
     async def _stat_via_tile_scan(self, keywords: tuple[str, ...]) -> int | None:
         """Lapis 2: cari tile dashboard (mis. kartu 'Services'/'Domains')
@@ -278,20 +384,24 @@ class DashboardVerifier:
         except Exception:
             return None
 
-        # Simpan "kandidat lemah" (title cocok TAPI tidak ketemu angka stat
-        # apa pun di dalamnya) - JANGAN langsung dipakai begitu ketemu 1x.
-        # _TILE_SELECTOR & keyword judulnya sengaja luas (match "product"/
-        # "produk" dkk sebagai sinonim "service"), jadi di halaman yang
-        # juga punya konten promosi/marketing (mis. kartu CTA "Browse
-        # Products" tanpa angka apa pun), tile PROMOSI itu bisa KEBETULAN
-        # cocok judulnya DULUAN (urutan DOM) sebelum tile STAT ASLI
-        # ("Services" beneran, isinya angka). Kalau tile pertama yang
-        # cocok judul langsung dipakai apa adanya, hasilnya 0 PALSU -
-        # padahal tile asli di bawahnya punya angka jelas. Jadi: tile
-        # tanpa angka SAMA SEKALI di-skip dulu (coba tile lain), 0 cuma
-        # dipakai sebagai jalan terakhir kalau SELURUH tile yang judulnya
-        # cocok memang tidak ada satu pun yang punya angka.
-        fallback_zero = False
+        # Tile yang judulnya cocok TAPI tidak ketemu angka stat apa pun di
+        # dalamnya di-skip (coba tile lain) alih-alih langsung dipakai apa
+        # adanya. _TILE_SELECTOR & keyword judulnya sengaja luas (match
+        # "product"/"produk" dkk sebagai sinonim "service"), jadi di
+        # halaman yang juga punya konten promosi/marketing (mis. kartu CTA
+        # "Browse Products" tanpa angka apa pun), tile PROMOSI itu bisa
+        # KEBETULAN cocok judulnya DULUAN (urutan DOM) sebelum tile STAT
+        # ASLI ("Services" beneran, isinya angka).
+        #
+        # Kalau SELURUH tile yang judulnya cocok ternyata tidak ada SATU
+        # PUN yang punya angka (nyata ditemukan: tema dashboard yang di
+        # halaman itu cuma ada link menu "My Services" tanpa widget angka
+        # apa pun - halaman memang tidak punya info itu sama sekali),
+        # function ini balikin None di akhir - JANGAN nebak 0. Nebak 0
+        # itu tebakan, bukan data asli, dan kalau akun itu SEBENARNYA
+        # tidak kosong, nebak 0 bikin akun aktif disangka kosong (bahaya).
+        # None (tidak diketahui) lebih aman - caller (stats_are_empty)
+        # sudah menganggap None = JANGAN anggap kosong.
 
         for i in range(tile_count):
             tile = tiles.nth(i)
@@ -311,7 +421,9 @@ class DashboardVerifier:
                 # 1 akun macet 1 menit+ di halaman dashboard tertentu).
                 if await title_el.count() == 0:
                     continue
-                title_text = (await title_el.first.text_content() or "").strip().lower()
+                title_text = (
+                    await self._first_nonempty_text(title_el, skip_pure_digits=True)
+                ).lower()
             except Exception:
                 continue
 
@@ -328,11 +440,16 @@ class DashboardVerifier:
                     title_digit = _extract_int(title_text)
                     if title_digit is not None:
                         return title_digit
-                    fallback_zero = True
+                    # Tema yang angka & labelnya pakai TAG SAMA (mis.
+                    # <h6>10</h6><h6>Domains</h6> - keduanya cuma match
+                    # _TITLE_SELECTOR, _STAT_SELECTOR sama sekali tidak
+                    # match h6) - cari angka di antara kandidat title_el.
+                    sibling_digit = await self._first_digit_text(title_el)
+                    if sibling_digit:
+                        return int(sibling_digit)
                     continue
-                stat_text = (await stat_el.first.text_content() or "").strip()
+                stat_text = await self._first_nonempty_text(stat_el)
             except Exception:
-                fallback_zero = True
                 continue
 
             digits = _extract_int(stat_text)
@@ -341,9 +458,8 @@ class DashboardVerifier:
             title_digit = _extract_int(title_text)
             if title_digit is not None:
                 return title_digit
-            fallback_zero = True
 
-        return 0 if fallback_zero else None
+        return None
 
     async def _modern_card_label(self, card) -> str:
         for sel in self._MODERN_LABEL_SELECTORS:
