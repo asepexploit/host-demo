@@ -386,7 +386,16 @@ class DashboardVerifier:
             return val
         return await self._stat_via_modern_cards(keywords)
 
-    async def is_empty_account(self) -> bool:
+    async def get_stats(self) -> tuple[int | None, int | None]:
+        """Ambil angka Services & Domains sekali jalan - dipakai pipeline.py
+        buat log baris 'WHMCS -> S=.. D=..' (gaya otomation-host) SEBELUM
+        memutuskan kosong/tidaknya, tanpa query Playwright dobel."""
+        services = await self._stat_for("action=services", self._SERVICE_TITLE_KEYWORDS)
+        domains = await self._stat_for("action=domains", self._DOMAIN_TITLE_KEYWORDS)
+        return services, domains
+
+    @staticmethod
+    def stats_are_empty(services: int | None, domains: int | None) -> bool:
         """True kalau akun dianggap kosong - tidak perlu disimpan.
 
         Services WAJIB ketemu (kalau tidak ketemu sama sekali, tidak bisa
@@ -398,11 +407,8 @@ class DashboardVerifier:
         tile Domains ADA, dua-duanya (Services DAN Domains) harus 0 -
         supaya panel yang beneran punya domain tidak salah dianggap kosong
         gara-gara cuma lihat Services."""
-        services = await self._stat_for("action=services", self._SERVICE_TITLE_KEYWORDS)
         if services is None:
             return False
-
-        domains = await self._stat_for("action=domains", self._DOMAIN_TITLE_KEYWORDS)
         if domains is None:
             is_empty = services == 0
             if is_empty:
@@ -413,3 +419,7 @@ class DashboardVerifier:
         if is_empty:
             log.debug("Services=0, Domains=0 - akun dianggap kosong.")
         return is_empty
+
+    async def is_empty_account(self) -> bool:
+        services, domains = await self.get_stats()
+        return self.stats_are_empty(services, domains)

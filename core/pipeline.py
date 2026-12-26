@@ -116,46 +116,72 @@ class ResultWriter:
 
 
 class Progress:
-    """Satu baris log bersih per akun, begitu akun itu selesai diproses:
+    """Log per akun gaya otomation-host: [N/Total] STATUS -> url | user,
+    dengan N nomor urut akun yang MULAI diproses (diklaim sekali di awal
+    lewat next_n(), dipakai ulang buat semua baris akun yang sama - baris
+    'CEK' saat mulai, 'WHMCS' pas dashboard kedeteksi, sampai baris status
+    akhir - supaya nomornya konsisten, bukan baris sendiri-sendiri).
 
-        N -> username|url -> STATUS
-
-    N nomor urut akun yang SELESAI duluan (bukan urutan input - kalau
-    paralel, siapa cepat dia nomor duluan)."""
+    Total diset ulang tiap kali 1 file/batch akun baru mulai diproses
+    (lihat set_total() - dipanggil process_accounts())."""
 
     _LABEL = {
-        "success": "SUCCES",
-        "success_sepertinya": "SUCCES (SEPERTINYA)",
-        "empty": "DATA 0 (KOSONG)",
+        "success": "SUKSES",
+        "success_sepertinya": "SUKSES",
+        "empty": "KOSONG",
         "failed": "GAGAL",
         "skipped": "DILEWATI",
     }
-    # merah = gagal, biru = kosong/tidak ada data, hijau = ada data (sukses),
-    # abu-abu = dilewati (tidak pernah dicoba sama sekali)
     _COLOR = {
-        "success": "\033[32m",
-        "success_sepertinya": "\033[32m",
-        "empty": "\033[34m",
+        "success": "\033[1;32m",
+        "success_sepertinya": "\033[1;32m",
+        "empty": "\033[33m",
         "failed": "\033[31m",
         "skipped": "\033[90m",
     }
+    _CEK_COLOR = "\033[33m"
+    _WHMCS_COLOR = "\033[36m"
     _RESET = "\033[0m"
 
     def __init__(self):
         self._lock = asyncio.Lock()
         self._n = 0
+        self._total = 0
 
-    async def log(self, account: Account, status: str, reason: str | None = None):
+    def set_total(self, total: int):
+        self._n = 0
+        self._total = total
+
+    def _tag(self, n: int) -> str:
+        return f"[{n}/{self._total}]"
+
+    async def next_n(self) -> int:
         async with self._lock:
             self._n += 1
-            n = self._n
+            return self._n
+
+    def log_start(self, n: int, account: Account):
+        log.info(
+            "%s%s CEK    -> %s | %s%s",
+            self._CEK_COLOR, self._tag(n), account.url, account.username, self._RESET,
+        )
+
+    def log_dashboard(self, n: int, account: Account, services: int | None, domains: int | None):
+        s = services if services is not None else "?"
+        d = domains if domains is not None else "?"
+        log.info(
+            "%s%s WHMCS  -> %s | S=%s D=%s%s",
+            self._WHMCS_COLOR, self._tag(n), account.url, s, d, self._RESET,
+        )
+
+    async def log(self, n: int, account: Account, status: str, reason: str | None = None):
         label = self._LABEL.get(status, status.upper())
-        if reason:
-            label = f"{label} ({reason})"
+        extra = f" ({reason})" if reason else ""
         color = self._COLOR.get(status, "")
-        if color:
-            label = f"{color}{label}{self._RESET}"
-        log.info("%d -> %s|%s -> %s", n, account.username, account.url, label)
+        log.info(
+            "%s%s %-7s-> %s | %s%s%s",
+            color, self._tag(n), label, account.url, account.username, extra, self._RESET,
+        )
 
 
 async def _login_error_visible(page) -> bool:
@@ -219,6 +245,8 @@ async def login_account(
     ditandai "sudah diproses" begitu selesai dicoba - apapun hasilnya -
     supaya tidak diproses ulang kalau muncul lagi di file lain."""
     label = f"{account.username}@{account.url}"
+    n = await progress.next_n()
+    progress.log_start(n, account)
 
     async def _finish(status: str) -> tuple[Account, str]:
         if ledger is not None:
@@ -229,7 +257,7 @@ async def login_account(
         # Dicek PALING AWAL, SEBELUM semaphore/browser.new_page() sama
         # sekali - akun di domain banned tidak boleh ikut antre slot
         # MAX_PARALLEL atau buka tab Chrome, langsung dilewati.
-        await progress.log(account, "skipped", reason="banned_hosting")
+        await progress.log(n, account, "skipped", reason="banned_hosting")
         return await _finish("skipped")
 
     async def _cleanup_context(context) -> None:
@@ -256,34 +284,36 @@ async def login_account(
         try:
             login = LoginHandler(page, account)
             if not await login.execute():
-                await progress.log(account, "failed", reason=login.last_failure_reason)
+                await progress.log(n, account, "failed", reason=login.last_failure_reason)
                 return await _finish("failed")
 
             verifier = DashboardVerifier(page)
             if await verifier.verify():
-                if await verifier.is_empty_account():
+                services, domains = await verifier.get_stats()
+                progress.log_dashboard(n, account, services, domains)
+                if verifier.stats_are_empty(services, domains):
                     if recorder is not None:
                         await recorder.record(account.url)
-                    await progress.log(account, "empty")
+                    await progress.log(n, account, "empty")
                     return await _finish("empty")
                 shot = await capture_screenshot(page)
                 await writer.write(account, "success", shot)
                 if recorder is not None:
                     await recorder.record(account.url)
-                await progress.log(account, "success")
+                await progress.log(n, account, "success")
                 return await _finish("success")
 
             if await _login_error_visible(page):
-                await progress.log(account, "failed", reason="login_error")
+                await progress.log(n, account, "failed", reason="login_error")
                 return await _finish("failed")
 
             if await _two_fa_visible(page):
-                await progress.log(account, "failed", reason="2FA/OTP")
+                await progress.log(n, account, "failed", reason="2FA/OTP")
                 return await _finish("failed")
 
             shot = await capture_screenshot(page)
             await writer.write(account, "success_sepertinya", shot)
-            await progress.log(account, "success_sepertinya")
+            await progress.log(n, account, "success_sepertinya")
             return await _finish("success_sepertinya")
         finally:
             if Settings.DEBUG:
@@ -318,7 +348,7 @@ async def login_account(
                     return await _try_once()
                 except Exception as e2:
                     log.warning("[GAGAL TOTAL SETELAH RESTART] %s: %s", label, e2, exc_info=True)
-                    await progress.log(account, "failed", reason="gagal walau sudah restart Chrome")
+                    await progress.log(n, account, "failed", reason="gagal walau sudah restart Chrome")
                     return await _finish("failed")
             else:
                 # WAJIB warning (bukan debug) - error tak terduga (bukan
@@ -326,7 +356,7 @@ async def login_account(
                 # tidak peduli DEBUG on/off, biar bug beneran tidak pernah
                 # tersembunyi diam-diam.
                 log.warning("[ERROR TAK TERDUGA] %s: %s", label, e, exc_info=True)
-                await progress.log(account, "failed", reason=str(e)[:60])
+                await progress.log(n, account, "failed", reason=str(e)[:60])
                 return await _finish("failed")
 
     async with semaphore:
@@ -345,7 +375,7 @@ async def login_account(
                 "ke akun berikutnya (tidak nyangkut).",
                 Settings.ACCOUNT_HARD_TIMEOUT, label,
             )
-            await progress.log(account, "failed", reason="timeout total/Chrome macet")
+            await progress.log(n, account, "failed", reason="timeout total/Chrome macet")
             return await _finish("failed")
 
 
@@ -363,6 +393,8 @@ async def process_accounts(
     ditutup di sini - caller yang atur lifecycle-nya)."""
     if not accounts:
         return []
+
+    progress.set_total(len(accounts))
 
     parallel = min(Settings.MAX_PARALLEL, len(accounts))
     semaphore = asyncio.Semaphore(parallel)
