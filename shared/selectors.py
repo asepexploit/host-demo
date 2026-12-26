@@ -495,6 +495,122 @@ ACTIVE_STAT_SELECTOR = (
     "p:has-text('Ativo') .count, p:has-text('Aktif') .count"
 )
 
+# GERBANG buat random/modules/dashboard.py::DashboardVerifier.verify() -
+# cek cepat "apa halaman ini LAYAK dicoba dibaca sebagai dashboard",
+# BUKAN baca angka Services/Domains (itu tugas detect_dashboard_stats()
+# di dashboard.py, sudah presisi & diuji per-selector lewat 29 demo).
+# Karena cuma gerbang (bukan pembaca angka), SENGAJA dibuat SELUAS
+# mungkin, TIDAK perlu lolos uji keunikan seketat
+# TILE_SELECTOR/STAT_SELECTOR/TITLE_SELECTOR - gerbang kelewat LONGGAR
+# cuma boros 1 percobaan baca yang berujung None (aman, detect_dashboard_
+# stats() yang presisi tetap jadi penentu akhir), tapi gerbang kelewat
+# KETAT bikin akun yang BENERAN dashboard tidak pernah dicoba sama
+# sekali (bahaya, akun hilang tanpa jejak).
+#
+# Sebelumnya ini 2 daftar TERPISAH yang bisa ketinggalan sinkron -
+# shared/ (di atas) dipakai target/ & random/ buat baca ANGKA, sementara
+# random/config/dashboard.json dipakai random/ SENDIRI buat gerbang -
+# selector baru yang ditambah ke shared/ tidak otomatis ikut ke JSON itu
+# (nyata kejadian: demo9's .cloud-metric-card). Digabung di sini supaya
+# cuma ada 1 sumber kebenaran - lihat PROSES.md.
+_DASHBOARD_GATE_EXTRA = [
+    # 83 selector yang TADINYA cuma ada di random/config/dashboard.json
+    # (tidak ada di TILE_SELECTOR/STAT_SELECTOR/TITLE_SELECTOR di atas) -
+    # tidak dihapus satupun, cuma dipindah ke sini.
+    '#div-stat',
+    '.account-stats',
+    '.account-stats .number',
+    '.box-stat',
+    '.ca-metrics',
+    '.card-accent-blue',
+    '.card-accent-green',
+    '.client-home-stats',
+    '.client-home-stats .stat',
+    '.count-box',
+    '.counter',
+    '.counter-value',
+    '.cpanel-stat',
+    '.dash-stat-card',
+    '.dash-stat-label',
+    '.dash-stat-value',
+    '.dash-tile .stat',
+    '.dashboard-stat',
+    '.dashboard-stat .number',
+    '.domainbox',
+    '.domainbox .count',
+    ".grid-cols-1 [data-slot='card']",
+    '.home-shortcuts .shortcut',
+    '.home-stats',
+    '.home-stats .stat',
+    '.hosting-stat',
+    '.info-box .info-details',
+    '.info-box-content .number',
+    '.info-box-number',
+    '.info-details',
+    '.mergecolor .stat',
+    '.mergecolor .title',
+    '.metric',
+    '.metric-number',
+    '.metric-value',
+    '.number-box',
+    '.nx-ca-stat-grid',
+    '.overview-stat',
+    '.overview-stat .count',
+    '.panel-body .list-group-item',
+    '.pt-strip',
+    '.service-section .stat',
+    '.service-section .title',
+    '.service-wrap .stat',
+    '.service-wrap .title',
+    '.servicebox',
+    '.servicebox .count',
+    '.stat-box',
+    '.stat-count',
+    '.stat-item',
+    '.stat-item .value',
+    '.stat-number',
+    '.stat-text',
+    '.stat-value',
+    '.statbox h2',
+    '.statbox h3',
+    '.stats-area',
+    '.stats-area .stat',
+    '.stats-container .stat',
+    '.stats-count',
+    '.summary-box .number',
+    '.summary-stat',
+    '.text-3xl.font-bold',
+    '.tile .icon',
+    '.tile .stat',
+    '.tile .title',
+    '.tiles .tile',
+    '.title-3',
+    '.vx-command-bar',
+    '.whmcs-stat',
+    '.widget-stat',
+    '.widget-stat .number',
+    '.widget-title span',
+    "[data-plugin='counterUp']",
+    "[data-slot='card']",
+    "[data-slot='card'] span[role='status']",
+    "div.grid [data-slot='card']",
+    'h3.widget-title span',
+    'h4.mb-0',
+    'p.stats-count',
+    'span.counter',
+    'span.tabular-nums',
+    "span.tabular-nums[role='status']",
+]
+
+DASHBOARD_GATE_SELECTORS: list[str] = list(dict.fromkeys(
+    [
+        part.strip()
+        for group in (TILE_SELECTOR, STAT_SELECTOR, TITLE_SELECTOR)
+        for part in group.split(",")
+    ]
+    + _DASHBOARD_GATE_EXTRA
+))
+
 # Modern WHMCS client home (grid cards: Invoices / Active Services / Domains / Tickets)
 WHMCS_MODERN_CARD_SELECTORS = [
     "[data-slot='card']",

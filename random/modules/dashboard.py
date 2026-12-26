@@ -2,20 +2,22 @@ import asyncio
 
 from playwright.async_api import Page, TimeoutError as PlaywrightTimeout
 
-from config import Settings, Selectors
+from config import Settings
 from shared.dashboard import detect_dashboard_stats
+from shared.selectors import DASHBOARD_GATE_SELECTORS
 from utils import setup_logger
 
 log = setup_logger()
 
 
 class DashboardVerifier:
-    """verify() tetap punya implementasi sendiri (cek cepat pakai
-    Selectors.DASHBOARD_INDICATORS dari config/dashboard.json random/,
-    bukan sesuatu yang dipakai target/) - get_stats() sudah delegasi ke
-    shared/dashboard.py (canonical, dipakai bersama target/, lihat
-    PROSES.md) supaya tidak perlu lagi port manual tiap ada fix bug baca
-    stat seperti yang berkali-kali kejadian sebelumnya."""
+    """verify() (gerbang cepat "layak dicoba dibaca atau tidak") dan
+    get_stats() (baca angka) DUA-DUANYA sekarang pakai shared/ (canonical,
+    dipakai bersama target/, lihat PROSES.md) - sebelumnya verify() pakai
+    daftar sendiri dari config/dashboard.json random/, terpisah dari
+    shared/, dan bisa ketinggalan sinkron (nyata kejadian: selector baru
+    yang ditambah ke shared/ tidak otomatis ikut ke JSON itu). Sekarang
+    cuma ada 1 sumber kebenaran, tidak perlu lagi port manual."""
 
     def __init__(self, page: Page):
         self.page = page
@@ -44,7 +46,7 @@ class DashboardVerifier:
 
         tasks = [
             self._check_selector(sel)
-            for sel in Selectors.DASHBOARD_INDICATORS
+            for sel in DASHBOARD_GATE_SELECTORS
         ]
         # return_exceptions=True - kalau page/context rusak di tengah
         # verifikasi, SEMUA/sebagian _check_selector() bisa raise (lihat
@@ -79,7 +81,7 @@ class DashboardVerifier:
         if found_count > 0:
             log.debug(
                 "Dashboard terdeteksi (%d/%d indikator).",
-                found_count, len(Selectors.DASHBOARD_INDICATORS),
+                found_count, len(DASHBOARD_GATE_SELECTORS),
             )
             return True
 

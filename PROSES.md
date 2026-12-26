@@ -457,6 +457,60 @@ file sintetis panel Rusia (`services=4 domains=2`) dan Proservice
 (`services=3 domains=1`, masih benar) + sanity-check block detection
 (tidak exception).
 
+## Satukan gerbang verify() random/ ke shared/ (tutup celah dashboard.json)
+
+User tanya "target/ sama random/ beneran sama kah deteksinya" - jawaban:
+ANGKA (Services/Domains) 100% sama (1 fungsi shared), tapi GERBANG "ini
+layak dicoba dibaca atau tidak" pakai 2 daftar TERPISAH -
+`shared/selectors.py` (dipakai juga buat baca angka) vs
+`random/config/dashboard.json` (CUMA dipakai `random/`'s `verify()`,
+`target/` tidak punya langkah gerbang terpisah sama sekali). Celah ini
+SUDAH TERBUKTI kejadian nyata dulu (demo9's `.cloud-metric-card` -
+ditambah ke `shared/` tapi lupa ditambah ke JSON, `random/` sempat gagal
+baca walau `target/` sudah benar).
+
+Dicek dulu diff lengkap 2 daftar itu: 83 selector CUMA ada di JSON
+`random/`, tidak ada di `shared/` sama sekali (`.dash-stat-card`,
+`.servicebox`, `.vx-command-bar`, `[data-slot='card']`, dst - daftar
+lengkap di commit).
+
+**Keputusan desain (penting, kenapa ini AMAN digabung tanpa perlu uji
+keunikan seketat selector baca-angka)**: gerbang cuma dipakai buat
+"coba baca atau tidak" - BUKAN penentu angka final (itu tetap tugas
+`detect_dashboard_stats()` yang presisi). Jadi:
+- Gerbang kelewat LONGGAR -> paling parah cuma boros 1 percobaan baca
+  yang berujung `None` (aman, tidak pernah nebak 0 yang salah).
+- Gerbang kelewat KETAT -> akun yang BENERAN dashboard tidak pernah
+  dicoba sama sekali (bahaya, akun hilang tanpa jejak).
+
+Karena asimetri risiko ini, SEMUA 83 selector JSON aman digabung
+langsung ke gerbang baru TANPA perlu lolos cek keunikan 29-demo yang
+ketat (beda dengan TILE_SELECTOR/STAT_SELECTOR/TITLE_SELECTOR yang
+emang buat baca angka, risikonya beda).
+
+Fixed:
+- `shared/selectors.py` += `DASHBOARD_GATE_SELECTORS` (list Python,
+  gabungan deduped dari `TILE_SELECTOR`+`STAT_SELECTOR`+`TITLE_SELECTOR`
+  yang sudah ada, PLUS 83 selector baru dari JSON lama).
+- `random/modules/dashboard.py::DashboardVerifier.verify()` sekarang
+  pakai `DASHBOARD_GATE_SELECTORS` dari `shared/`, BUKAN
+  `Selectors.DASHBOARD_INDICATORS` dari JSON lagi.
+- `random/config/dashboard.json` **DIHAPUS** (sudah tidak dipakai di
+  mana pun) - `random/config/selectors.py` juga dirapikan (buang kode
+  loading yang jadi mati).
+- `target/` TIDAK berubah - dia memang tidak pernah punya langkah
+  gerbang terpisah, langsung percaya `panel_detected` dari
+  `detect_dashboard_stats()` sendiri.
+
+Sekarang cuma ada **1 sumber kebenaran** buat deteksi dashboard -
+selector baru yang ditambah ke `shared/` otomatis memperkuat gerbang
+`random/` juga, celah seperti demo9 dulu TIDAK BISA kejadian lagi.
+
+Diverifikasi: regression 29 demo (hasil identik persis) + re-test 2
+tema sintetis (Proservice, Rusia - masih `verify()=True` dengan angka
+yang benar) + sanity import `config/selectors.py` (tidak error walau
+`dashboard.json` sudah dihapus).
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

@@ -10,21 +10,18 @@ def _load(name: str) -> dict:
 
 
 _LOGIN = _load("login.json")
-_DASHBOARD = _load("dashboard.json")
+# config/dashboard.json TIDAK dipakai lagi - daftar gerbang dashboard
+# sudah pindah & digabung ke shared/selectors.py::DASHBOARD_GATE_SELECTORS
+# (lihat PROSES.md) supaya tidak ada lagi 2 daftar terpisah yang bisa
+# ketinggalan sinkron.
 
 
 class Selectors:
     LOGIN = _LOGIN
-    DASHBOARD = _DASHBOARD
 
     USERNAME_INPUT = ", ".join(LOGIN["username"])
     PASSWORD_INPUT = ", ".join(LOGIN["password"])
     LOGIN_BUTTON = ", ".join(LOGIN["submit"])
-    DASHBOARD_STATS: list[str] = DASHBOARD["stats"]
-    # Gabungan indicators + stats, dedup, urutan dipertahankan.
-    DASHBOARD_INDICATORS: list[str] = list(dict.fromkeys(
-        DASHBOARD["indicators"] + DASHBOARD["stats"]
-    ))
     # List, BUKAN digabung jadi 1 string koma seperti USERNAME_INPUT/dst -
     # lihat core/pipeline.py::_login_error_visible() kenapa ini WAJIB dicek
     # satu-satu per selector, bukan .first dari gabungan semuanya.
