@@ -31,6 +31,7 @@ _NET_ERROR_REASONS = {
     "ERR_INTERNET_DISCONNECTED": "internet di komputer ini terputus",
     "ERR_TOO_MANY_REDIRECTS": "halaman redirect terus-menerus (loop)",
     "ERR_HTTP_RESPONSE_CODE_FAILURE": "server membalas dengan status HTTP error",
+    "ERR_INVALID_URL": "URL akun tidak valid (format rusak di data sumber, mis. subdomain kosong)",
 }
 
 
