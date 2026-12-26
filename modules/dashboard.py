@@ -229,7 +229,16 @@ class DashboardVerifier:
             f"a.tile[href*='{href_key}']",
             f".tile:has(a[href*='{href_key}'])",
             f".service-section:has(a[href*='{href_key}'])",
-            f"div[class*='col']:has(a[href*='{href_key}'])",
+            # "col-" (bukan cuma "col") - WAJIB biar tidak kesandung util
+            # class grid modern "grid-cols-2"/"md:grid-cols-3" (Tailwind) yang
+            # nempel di DIV PEMBUNGKUS SELURUH grid tile (bukan 1 tile
+            # spesifik) - kalau match, container jadi kelewat besar (seluruh
+            # grid, bukan tile Services/Domains sendiri), hasil stat jadi 0
+            # ngasal karena ".stat"/".title" fallback di bawah tidak ketemu
+            # di container sebesar itu. "col-" (titik dua) masih cocok ke
+            # Bootstrap "col-md-3"/"col-span-2" (tile individual) karena
+            # "cols-" (util grid modern) tidak punya "col-" tepat berurutan.
+            f"div[class*='col-']:has(a[href*='{href_key}'])",
         ):
             loc = self.page.locator(sel)
             try:
