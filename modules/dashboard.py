@@ -92,12 +92,12 @@ class DashboardVerifier:
     # judulnya di bawah (_SERVICE_TITLE_KEYWORDS/_DOMAIN_TITLE_KEYWORDS),
     # bukan dipakai mentah-mentah.
     _TILE_SELECTOR = (
-        ".tile, .a1-tile, .service-section, .service-wrap, .mergecolor, "
-        ".info-box, .statbox, .pt-strip__item, .dashboard-widget, "
-        ".dashboard-home-stat, .rounded-2xl, .hosting-panal, .dash-tile, "
-        ".card, .card-body, .widget, .panel, .panel-body, .box, "
-        ".summary-box, .overview-box, .dashboard-card, .stat-card, "
-        ".nx-ca-stat-tile, .ca-metric"
+        ".tile, .tile-card, .a1-tile, .service-section, .service-wrap, "
+        ".mergecolor, .info-box, .statbox, .pt-strip__item, "
+        ".dashboard-widget, .dashboard-home-stat, .rounded-2xl, "
+        ".hosting-panal, .dash-tile, .card, .card-body, .widget, .panel, "
+        ".panel-body, .box, .summary-box, .overview-box, .dashboard-card, "
+        ".stat-card, .nx-ca-stat-tile, .ca-metric"
     )
     _STAT_SELECTOR = (
         r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, "
