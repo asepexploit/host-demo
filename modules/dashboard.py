@@ -97,19 +97,19 @@ class DashboardVerifier:
         ".dashboard-home-stat, .rounded-2xl, .hosting-panal, .dash-tile, "
         ".card, .card-body, .widget, .panel, .panel-body, .box, "
         ".summary-box, .overview-box, .dashboard-card, .stat-card, "
-        ".nx-ca-stat-tile"
+        ".nx-ca-stat-tile, .ca-metric"
     )
     _STAT_SELECTOR = (
         r".stat, .a1-tile-stat, .tile-stat, h3, .pt-strip__value, .boxttl, "
         r".dashboard-home-stat__value, .text-\[20px\], .host-user, "
         r".dash-stat, .badge, .label, .count, .number, span.value, strong, "
-        r".nx-ca-stat-num"
+        r".nx-ca-stat-num, .ca-metric-val"
     )
     _TITLE_SELECTOR = (
         r".title, .a1-tile-title, .tile-title, h4, h2, .pt-strip__label, "
         r".widgetTitle, .dashboard-home-stat__title, .text-\[10px\], "
         r".card-title, .widget-title, .panel-title, .box-title, h5, h6, "
-        r".nx-ca-stat-label"
+        r".nx-ca-stat-label, .ca-metric-lbl"
     )
     # Layout WHMCS lain (mis. "Serviços 1 / Ativo 0") - judul & angka total
     # digabung di <h4>, angka yang BENERAN dipakai ada di baris "Ativo"/

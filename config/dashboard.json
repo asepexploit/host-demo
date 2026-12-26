@@ -9,7 +9,9 @@
     ".hosting-panal",
     ".host-user",
     ".nx-ca-stat-tile",
-    ".nx-ca-stat-grid"
+    ".nx-ca-stat-grid",
+    ".ca-metric",
+    ".ca-metrics"
   ],
   "stats": [
     "span.counter",
