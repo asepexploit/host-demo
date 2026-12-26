@@ -511,6 +511,58 @@ tema sintetis (Proservice, Rusia - masih `verify()=True` dengan angka
 yang benar) + sanity import `config/selectors.py` (tidak error walau
 `dashboard.json` sudah dihapus).
 
+## Bug #3: verify()=True tapi get_stats()=None,None salah dianggap "success" pasti
+
+User kasih file nyata (`พื้นที่ลูกค้า _ EmprizerVPS.html`, tema Thai
+custom) yang `panel_detected=False` total di `shared/dashboard.py`
+(struktur `<a class="card stat">` + `<span class="mut">`/`<span
+class="snum">` belum dikenali selector manapun) - tapi pas dijalankan
+lewat `random/`'s `DashboardVerifier` penuh, malah tersimpan sebagai
+**"success"** (bukan "success_sepertinya" yang lebih masuk akal buat
+kasus tidak-yakin).
+
+Akar masalah di `random/core/pipeline.py::_try_once()`:
+```python
+if await verifier.verify():                        # gerbang longgar, True
+    services, domains = await verifier.get_stats()  # None, None (genuinely tidak kebaca)
+    if verifier.stats_are_empty(services, domains):  # False (None != "pasti kosong")
+        ... "empty"
+    else:
+        await writer.write(account, "success", shot)  # <- BUG: langsung "success" pasti
+```
+`verify()` (gerbang) dan `get_stats()` (pembaca presisi) BISA tidak
+sepakat - gerbang bilang "mungkin dashboard" (ketemu salah satu
+`DASHBOARD_GATE_SELECTORS`, bisa aja elemen `.card` yang TIDAK ADA
+hubungannya sama tile stat, mis. kartu profil/kartu saldo/kartu berita
+di halaman EmprizerVPS), tapi `get_stats()` tetap jujur bilang "tidak
+tahu" (`None, None`). Kode lama memperlakukan "`verify()=True` DAN
+`not stats_are_empty`" sebagai SUCCESS PASTI - padahal "not empty" di
+sini CUMA berarti "tidak dikonfirmasi kosong", BUKAN "dikonfirmasi ada
+isinya". Jalur "ragu-ragu" (`success_sepertinya`) CUMA ada kalau
+`verify()` dari AWAL `False` - begitu `verify()=True`, tidak ada jalan
+keluar ke "ragu-ragu" lagi walau `get_stats()` gagal total.
+
+**Ini SEBAGIAN diperparah oleh penggabungan gerbang kemarin** (gerbang
+jadi lebih luas, termasuk `.card` generik dari `TILE_SELECTOR`), TAPI
+bug intinya SUDAH ADA SEBELUM itu - terbukti lewat `demo26`/`demo27`
+(halaman marketing Arab, BUKAN dashboard beneran) yang dari dulu sudah
+punya pola sama persis (`verify()=True` via JSON lama, `get_stats()`
+= `None,None`) - andai diproses lewat pipeline asli SEBELUM sesi ini
+pun, sudah bakal salah tersimpan "success".
+
+Fixed: tambah syarat `services is not None or domains is not None`
+sebelum menulis "success" - kalau `verify()=True` tapi KEDUANYA
+genuinely `None` (benar-benar tidak kebaca apa pun, bukan "0 confirmed"),
+TIDAK ditulis "success" langsung - lanjut turun ke jalur yang sama
+persis dengan `verify()=False` (cek `_login_error_visible`/
+`_two_fa_visible`, baru `success_sepertinya` di akhir).
+
+Diverifikasi: simulasi logic baru vs lama langsung ke file EmprizerVPS
+(`DULU=True SEKARANG=False` - tidak lagi jadi "success" palsu) dan ke
+demo26/demo27 (sama, `DULU=True SEKARANG=False`) + regression 29 demo
+penuh (hasil `detect_dashboard_stats`/`get_stats` identik - fix ini
+cuma ubah KLASIFIKASI di `pipeline.py`, bukan logic baca angka).
+
 ## Keputusan terbuka / belum dijawab user
 
 (Kosong untuk saat ini - prioritas #1-4 semua sudah diputuskan/

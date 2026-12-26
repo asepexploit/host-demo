@@ -296,12 +296,32 @@ async def login_account(
                         await recorder.record(account.url)
                     await progress.log(n, account, "empty")
                     return await _finish("empty")
-                shot = await capture_screenshot(page)
-                await writer.write(account, "success", shot)
-                if recorder is not None:
-                    await recorder.record(account.url)
-                await progress.log(n, account, "success")
-                return await _finish("success")
+                # verify() cuma GERBANG longgar ("mungkin ini dashboard") -
+                # get_stats() yang presisi (shared/dashboard.py) bisa saja
+                # TETAP balikin None,None (genuinely tidak ketemu tile
+                # Services/Domains beneran, walau gerbangnya kelewat).
+                # services/domains None DUA-DUANYA berarti kita BENERAN
+                # tidak tahu apa-apa - JANGAN dianggap "success" pasti
+                # (beda dari "verify() bilang iya TAPI datanya 0 semua" -
+                # itu baru ditangkap stats_are_empty di atas). Turun ke
+                # jalur ragu-ragu yang sama persis dengan verify()=False
+                # (cek login_error/2FA, lalu "success_sepertinya") -
+                # BUKAN langsung writer.write(..., "success", ...).
+                #
+                # Kasus nyata yang nemu ini: tema dashboard custom (halaman
+                # EmprizerVPS) yang punya BANYAK elemen ".card" generik
+                # (kartu profil, kartu saldo, kartu berita - BUKAN tile
+                # stat) - gerbang (DASHBOARD_GATE_SELECTORS, sengaja luas)
+                # kena salah satu ".card" itu dan bilang True, tapi
+                # get_stats() yang presisi benar menyerah (None, None).
+                # Lihat PROSES.md.
+                if services is not None or domains is not None:
+                    shot = await capture_screenshot(page)
+                    await writer.write(account, "success", shot)
+                    if recorder is not None:
+                        await recorder.record(account.url)
+                    await progress.log(n, account, "success")
+                    return await _finish("success")
 
             if await _login_error_visible(page):
                 await progress.log(n, account, "failed", reason="login_error")
