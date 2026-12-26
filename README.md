@@ -15,6 +15,7 @@ plus worker MDCP Random.
 host-random/
 ├── main.py              # Entry point mode lokal - baca data/accounts-random/*.txt, proses, keluar
 ├── worker.py            # Entry point mode MDCP Random (24/7, narik file dari panel)
+├── banned_hosting_sync.py  # Proses TERPUSAT banned hosting - jalan di 1 tempat saja (lihat bagian Banned Hosting)
 ├── config/
 │   ├── settings.py      # Konfigurasi dari .env
 │   ├── selectors.py     # CSS selectors (login.json, dashboard.json)
@@ -40,7 +41,8 @@ host-random/
 │   ├── url-random.txt        # Dicatat otomatis - domain yang terbukti cocok
 │   ├── sudah_diproses.txt    # Ledger anti-duplikat - mode worker
 │   ├── mdcp_pending.txt      # File sisa worker yang belum tuntas (recovery crash)
-│   ├── banned_hosting.txt    # Cache domain banned (menumpuk permanen, hasil claim dari MDCP)
+│   ├── banned_hosting.txt    # Cache domain banned per-RDP (menumpuk permanen, hasil DOWNLOAD broadcast)
+│   ├── banned_hosting_master.txt  # CUMA ada di tempat banned_hosting_sync.py jalan (hasil claim, bukan di tiap RDP)
 │   └── hasil/
 │       ├── success/             # url|username|password (dashboard terkonfirmasi)
 │       └── success-sepertinya/  # form hilang tapi dashboard belum terkonfirmasi
@@ -90,6 +92,12 @@ python main.py
 Mode worker 24/7 (lihat bagian "Worker MDCP Random" di bawah):
 ```bash
 python worker.py
+```
+
+Kalau pakai fitur Banned Hosting (lihat bagian "Banned Hosting" di
+bawah) - jalankan SEKALI SAJA, di SATU tempat saja (BUKAN di tiap RDP):
+```bash
+python banned_hosting_sync.py
 ```
 
 ## Verifikasi Login & Hasil
@@ -176,20 +184,51 @@ proses login yang sedang berjalan.
 
 ## Banned Hosting (domain yang tidak pernah dicek)
 
-Arahnya KEBALIKAN dari fitur di atas: alih-alih nulis hasil KE MDCP, ini
-BACA (claim) daftar domain banned DARI MDCP lewat `core/banned_hosting.py`.
+Domain di sini di-skip TOTAL - tidak pernah dicoba login sama sekali.
+Sumbernya fitur "Tabel Data Host" MDCP, TAPI itu **antrian sekali-ambil**
+(`POST /api/v1/tables/rows/claim`) - sekali 1 baris di-claim, status-nya
+permanen jadi `taken` dan **tidak akan pernah** muncul lagi di claim
+berikutnya, dari proses mana pun, termasuk proses yang sama. Kalau
+dipakai apa adanya di banyak RDP sekaligus, cuma RDP yang paling cepat
+claim yang dapat datanya - RDP lain kehabisan (baris itu sudah `taken`
+duluan, padahal RDP itu sendiri belum pernah tahu isinya).
 
-Fitur "Tabel Data Host" MDCP itu **antrian sekali-ambil** (`POST
-/api/v1/tables/rows/claim`) - bukan tabel yang bisa dibaca ulang. Sekali
-satu baris di-claim, status-nya permanen jadi `taken` dan tidak akan
-pernah muncul lagi di claim berikutnya, dari proses mana pun. Jadi alurnya:
+Makanya fiturnya dipecah jadi **2 peran terpisah**, supaya aman dipakai
+di berapa pun banyak RDP (10, 100, atau lebih) tanpa rebutan:
 
-1. Tiap kali sync (sekali di awal `main.py`, atau berkala tiap
-   `MDCP_BANNED_HOSTING_POLL_INTERVAL` detik selama `worker.py` jalan
-   24/7), domain yang BARU ter-claim ditambahkan **permanen** ke
-   `data/banned_hosting.txt` - menumpuk terus, tidak pernah dihapus
-   (kalau tidak disimpan lokal, datanya hilang selamanya karena sudah
-   diambil dari antrian MDCP).
+### 1) `banned_hosting_sync.py` - proses TERPUSAT, jalan di SATU tempat saja
+
+Jalankan skrip ini (`python banned_hosting_sync.py`) di **satu tempat
+saja** - bukan di tiap RDP. Tugasnya:
+
+1. Claim dari tabel MDCP (pakai `MDCP_TABLE_API_KEY_BANNED_HOSTING`)
+   berkala tiap `MDCP_BANNED_HOSTING_POLL_INTERVAL` detik - cuma proses
+   INI yang pernah claim, jadi tidak ada proses lain yang bisa
+   "kehabisan" baris.
+2. Akumulasi hasilnya permanen ke `data/banned_hosting_master.txt`
+   lokal (di komputer tempat skrip ini jalan).
+3. Upload daftar gabungan LENGKAP sebagai 1 file `.txt` ke sistem
+   **Files** MDCP (folder `MDCP_BANNED_HOSTING_FOLDER`, pakai
+   `MDCP_API_KEY` yang sama dengan `extract_random`) - menimpa file
+   broadcast versi lama tiap kali ada domain baru.
+
+### 2) `main.py` / `worker.py` di tiap RDP - CUMA baca (download), tidak pernah claim
+
+`core/banned_hosting.py::BannedHostingList.sync()` di tiap RDP **tidak
+pernah** memanggil `claim` sama sekali - cuma **download** file
+broadcast dari langkah di atas. Download itu operasi baca biasa, aman
+diulang-ulang oleh berapa pun banyak RDP sekaligus tanpa efek samping
+apa pun (beda total sama claim yang sekali ambil langsung permanen).
+
+Alurnya di tiap RDP:
+
+1. Download file broadcast, merge domain BARU ke `data/banned_hosting.txt`
+   lokal (menumpuk permanen, tidak pernah dihapus) - dipanggil sekali di
+   awal, **lagi tiap 1 file/batch akun selesai diproses** (supaya domain
+   baru yang baru di-broadcast langsung kepakai buat file berikutnya,
+   tidak nunggu timer), dan sebagai fallback berkala tiap
+   `MDCP_BANNED_HOSTING_POLL_INTERVAL` detik (khusus `worker.py`, yang
+   jalan 24/7).
 2. **Sebelum** akun mana pun diproses (sebelum browser dibuka sama
    sekali), URL-nya dicocokkan ke isi `data/banned_hosting.txt` -
    **substring match** (mis. domain banned `changeip.com` bikin URL APA
@@ -198,8 +237,10 @@ pernah muncul lagi di claim berikutnya, dari proses mana pun. Jadi alurnya:
 3. Yang cocok langsung berstatus `skipped` - tidak buka tab, tidak
    antre slot `MAX_PARALLEL`, tidak disimpan ke mana pun.
 
-Kosongkan `MDCP_TABLE_API_KEY_BANNED_HOSTING` di `.env` untuk
-menonaktifkan (tidak ada akun yang di-skip).
+Kosongkan `MDCP_TABLE_API_KEY_BANNED_HOSTING` di `.env` tempat
+`banned_hosting_sync.py` jalan untuk menonaktifkan claim-nya; kosongkan
+`MDCP_API_KEY` di `.env` tiap RDP untuk menonaktifkan download/skip-nya
+sama sekali.
 
 ## Konfigurasi (.env)
 
@@ -229,5 +270,6 @@ menonaktifkan (tidak ada akun yang di-skip).
 | `MDCP_TABLE_ENABLED` | true | Aktifkan/nonaktifkan titip hasil ke Tabel Data Host MDCP |
 | `MDCP_TABLE_API_KEY_SUCCESS_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success` |
 | `MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success_sepertinya` |
-| `MDCP_TABLE_API_KEY_BANNED_HOSTING` | (kosong = nonaktif) | Tabel sumber domain banned (claim, arahnya BACA dari MDCP) |
-| `MDCP_BANNED_HOSTING_POLL_INTERVAL` | 300 | Detik jeda antar sync ulang banned hosting selama worker.py jalan 24/7 |
+| `MDCP_TABLE_API_KEY_BANNED_HOSTING` | (kosong = nonaktif) | Tabel buat claim - CUMA dipakai `banned_hosting_sync.py` (1 proses terpusat) |
+| `MDCP_BANNED_HOSTING_POLL_INTERVAL` | 300 | Detik jeda antar claim+broadcast (`banned_hosting_sync.py`) / antar download fallback (`worker.py`) |
+| `MDCP_BANNED_HOSTING_FOLDER` | `banned_hosting_shared` | Folder Files MDCP tempat file broadcast banned hosting - dipakai tiap RDP buat download |

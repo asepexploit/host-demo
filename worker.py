@@ -115,6 +115,8 @@ async def _recover_leftover_files(
         fresh = [acc for acc in accounts if not ledger.is_processed(acc)]
         if fresh:
             await process_accounts(browser, fresh, writer, progress, ledger, banned, recorder)
+            if banned.enabled:  # tarik lagi begitu 1 file sisa ini selesai
+                await banned.sync()
         try:
             os.remove(path)
         except Exception as e:
@@ -225,6 +227,8 @@ async def _process_batch(
     # dipakai bareng, konkurensi diatur Settings.MAX_PARALLEL).
     if all_accounts:
         await process_accounts(browser, all_accounts, writer, progress, ledger, banned, recorder)
+        if banned.enabled:  # tarik lagi begitu batch (gabungan file) ini selesai
+            await banned.sync()
     else:
         log.info("Tidak ada akun baru di batch ini (semua duplikat atau file gagal dibaca).")
 
@@ -253,10 +257,11 @@ async def run_worker() -> None:
     # Hitungan akun KUMULATIF sejak Chrome ini dibuka (reset tiap kali
     # Chrome di-restart) - lihat Settings.MDCP_BROWSER_RESTART_INTERVAL.
     accounts_since_restart = 0
-    # Kapan terakhir claim_and_sync() banned_hosting dipanggil - worker
-    # ini jalan 24/7, jadi daftar banned-nya perlu di-refresh BERKALA
-    # (bukan cuma sekali di awal), supaya domain baru yang dipush ke MDCP
-    # setelah worker start tetap ke-pickup tanpa perlu restart worker.
+    # Kapan terakhir banned.sync() dipanggil - ini FALLBACK timer saja;
+    # trigger UTAMA-nya tiap 1 batch/file selesai diproses (lihat
+    # _recover_leftover_files()/_process_batch()). Timer ini jaga-jaga
+    # kalau kebetulan lama tidak ada file baru masuk antrian sama sekali
+    # (jadi trigger per-batch itu juga lama tidak kepanggil).
     last_banned_sync = 0.0
     try:
         log.info(
@@ -269,7 +274,7 @@ async def run_worker() -> None:
                 Settings.MDCP_BROWSER_RESTART_INTERVAL,
             )
         if banned.enabled:
-            await banned.claim_and_sync()
+            await banned.sync()
             last_banned_sync = time.monotonic()
         await _recover_leftover_files(browser, writer, progress, ledger, banned, recorder)
         while True:
@@ -277,7 +282,7 @@ async def run_worker() -> None:
                 banned.enabled
                 and time.monotonic() - last_banned_sync >= Settings.MDCP_BANNED_HOSTING_POLL_INTERVAL
             ):
-                await banned.claim_and_sync()
+                await banned.sync()
                 last_banned_sync = time.monotonic()
 
             try:

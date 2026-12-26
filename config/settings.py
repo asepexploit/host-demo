@@ -99,12 +99,24 @@ class Settings:
     MDCP_TABLE_API_KEY_SUCCESS_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_SUCCESS_RANDOM", "")
     MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM", "")
 
-    # --- Banned Hosting (lihat core/banned_hosting.py) ---
-    # Tabel MDCP KHUSUS berisi domain yang di-skip TOTAL (tidak pernah
-    # dicoba login sama sekali) - BEDA arah dari 2 key di atas (yang itu
-    # NULIS hasil ke MDCP, ini BACA/claim daftar domain banned DARI MDCP).
-    # Kosong = fitur ini nonaktif (tidak ada akun yang di-skip).
+    # --- Banned Hosting (lihat core/banned_hosting.py & banned_hosting_sync.py) ---
+    # Domain yang di-skip TOTAL (tidak pernah dicoba login sama sekali).
+    # Dipisah jadi 2 PERAN, supaya aman dijalankan di RATUSAN RDP sekaligus
+    # tanpa rebutan/race:
+    #
+    # 1) banned_hosting_sync.py (SATU proses saja, di 1 tempat terpusat -
+    #    BUKAN di tiap RDP) - claim dari tabel MDCP KHUSUS (API key ini),
+    #    lalu upload hasil gabungannya sebagai 1 file .txt ke sistem Files
+    #    MDCP (folder di bawah) buat dibaca RDP-RDP. Cuma proses ini yang
+    #    peduli soal "claim"/"taken" - sekali diambil, permanen hilang
+    #    dari antrian, makanya HARUS cuma 1 proses yang claim.
     MDCP_TABLE_API_KEY_BANNED_HOSTING: str = os.getenv("MDCP_TABLE_API_KEY_BANNED_HOSTING", "")
-    # Detik jeda antar sync ulang (claim batch baru) selama worker.py jalan
-    # 24/7 - tidak relevan buat main.py (cuma sync sekali di awal).
+    # Detik jeda antar claim+upload ulang - dipakai banned_hosting_sync.py.
     MDCP_BANNED_HOSTING_POLL_INTERVAL: int = int(os.getenv("MDCP_BANNED_HOSTING_POLL_INTERVAL", "300"))
+    #
+    # 2) Tiap RDP (main.py/worker.py, boleh ratusan sekaligus) - CUMA
+    # download file broadcast itu (pakai MDCP_API_KEY yang sama dengan
+    # extract_random, category tetap "extracted" tapi folder beda) -
+    # operasi baca, aman diulang berapa pun banyak RDP tanpa race sama
+    # sekali, karena tidak ada yang ditulis/dihapus/di-claim.
+    MDCP_BANNED_HOSTING_FOLDER: str = os.getenv("MDCP_BANNED_HOSTING_FOLDER", "").strip() or "banned_hosting_shared"

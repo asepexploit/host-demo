@@ -1,49 +1,43 @@
 import os
 
-import httpx
-
 from config import Settings
+from core.mdcp_client import MdcpClient
 from utils import setup_logger
 from utils.paths import DATA_DIR
 
 log = setup_logger()
 
 _BANNED_FILE = os.path.join(DATA_DIR, "banned_hosting.txt")
-_CLAIM_LIMIT = 200
 
 
 class BannedHostingList:
     """Daftar domain hosting yang di-skip TOTAL - tidak pernah dicoba
     login sama sekali (bukan diproses lalu hasilnya 'failed').
 
-    Sumbernya fitur "Tabel Data Host" MDCP, TAPI itu ANTRIAN SEKALI-AMBIL
-    (claim), bukan tabel yang bisa dibaca ulang - lihat
-    POST /api/v1/tables/rows/claim di openapi.json MDCP: baris yang sudah
-    di-claim status-nya permanen jadi "taken" dan TIDAK AKAN PERNAH
-    muncul lagi di claim berikutnya (dari proses mana pun). Jadi di sini:
-    tiap kali claim_and_sync() dipanggil, domain yang BARU ter-claim
-    ditambahkan PERMANEN ke data/banned_hosting.txt (menumpuk terus,
-    TIDAK PERNAH dihapus) - kalau tidak disimpan lokal begini, datanya
-    hilang selamanya begitu diambil dari antrian MDCP (hilang dari
-    "available", tidak ada cara ambil ulang).
+    PENTING: class ini CUMA BACA (download file broadcast dari sistem
+    Files MDCP, folder Settings.MDCP_BANNED_HOSTING_FOLDER) - TIDAK
+    PERNAH claim langsung dari tabel MDCP. Yang tugasnya claim+upload
+    file broadcast itu adalah banned_hosting_sync.py, SATU proses
+    terpisah yang jalan di 1 tempat terpusat saja (bukan di tiap RDP).
 
-    Dua lapis anti-duplikat: (1) MDCP sendiri tidak pernah kasih baris
-    yang sama dua kali (status "taken" permanen di sisi server), (2)
-    sebelum tulis ke file lokal, dicek dulu domain itu sudah ada di cache
-    in-memory atau belum - jaga-jaga kalau sumbernya (siapa pun yang push
-    data ke MDCP) tidak sengaja masukin domain yang sama sebagai baris
-    terpisah."""
+    Kenapa dipisah begini: fitur "Tabel Data Host" MDCP (claim) itu
+    ANTRIAN SEKALI-AMBIL - baris yang sudah di-claim permanen hilang
+    dari antrian buat SIAPA PUN, tidak bisa diambil ulang. Kalau tiap
+    RDP (bisa ratusan) ikut claim sendiri-sendiri, cuma RDP yang paling
+    cepat dapat datanya - RDP lain kehabisan (lihat diskusi). Makanya
+    claim HARUS cuma di 1 tempat, lalu hasilnya di-broadcast lewat file
+    biasa (download = baca doang, aman diulang ribuan kali tanpa efek
+    samping apa pun, beda total sama claim).
+
+    Domain yang didownload disimpan PERMANEN ke data/banned_hosting.txt
+    (menumpuk, tidak pernah dihapus) - supaya tetap kebaca walau
+    MDCP/network lagi mati pas start."""
 
     def __init__(self):
         self._domains: set[str] = set()
-        self._client: httpx.AsyncClient | None = None
-        if Settings.MDCP_URL and Settings.MDCP_TABLE_API_KEY_BANNED_HOSTING:
-            base = Settings.MDCP_URL.rstrip("/") + "/api/v1"
-            self._client = httpx.AsyncClient(
-                base_url=base,
-                headers={"X-API-Key": Settings.MDCP_TABLE_API_KEY_BANNED_HOSTING},
-                timeout=httpx.Timeout(15.0, read=30.0),
-            )
+        self._client: MdcpClient | None = None
+        if Settings.MDCP_URL and Settings.MDCP_API_KEY:
+            self._client = MdcpClient()
         self._load_local()
 
     @property
@@ -61,64 +55,44 @@ class BannedHostingList:
         if self._domains:
             log.info("Banned hosting: %d domain dimuat dari %s", len(self._domains), _BANNED_FILE)
 
-    @staticmethod
-    def _extract_domain(data: dict) -> str | None:
-        """Isi baris MDCP itu generik (key-value bebas) - kita tidak tahu
-        pasti nama kolom yang dipakai siapa pun yang push data ke tabel
-        ini. Coba nama yang umum dulu, kalau tidak ada DAN tabelnya cuma
-        punya 1 kolom (sesuai desain: "cuma url doang"), ambil saja
-        nilainya apa adanya - nama kolomnya apa pun tidak masalah selama
-        cuma ada 1."""
-        for key in ("url", "domain", "host", "hostname"):
-            value = data.get(key)
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-        if len(data) == 1:
-            value = next(iter(data.values()))
-            if isinstance(value, str) and value.strip():
-                return value.strip()
-        return None
+    async def sync(self) -> int:
+        """Download file broadcast terbaru dari sistem Files MDCP
+        (folder Settings.MDCP_BANNED_HOSTING_FOLDER), merge domain BARU
+        (belum ada di cache lokal) ke data/banned_hosting.txt. Return
+        jumlah domain baru (0 kalau tidak ada file/nonaktif/gagal -
+        TIDAK PERNAH raise, supaya gagal sync ini tidak pernah
+        menggagalkan proses login yang sedang berjalan).
 
-    async def claim_and_sync(self) -> int:
-        """Claim baris baru dari MDCP, tambahkan domain BARU (belum ada
-        di cache lokal) ke data/banned_hosting.txt. Return jumlah domain
-        baru yang ditambahkan (0 kalau tidak ada baris baru/nonaktif/
-        gagal - TIDAK PERNAH raise, supaya kegagalan sync ini tidak
-        pernah menggagalkan proses login yang sedang berjalan)."""
+        CUMA BACA - tidak pernah delete_file() filenya (file itu harus
+        tetap ada buat RDP lain yang belum sempat download)."""
         if self._client is None:
             return 0
         try:
-            response = await self._client.post(
-                "/tables/rows/claim", json={"limit": _CLAIM_LIMIT},
+            items = await self._client.list_files(
+                Settings.MDCP_CATEGORY, Settings.MDCP_BANNED_HOSTING_FOLDER,
+                page_size=5, order="newest",
             )
-            if response.status_code >= 400:
-                log.warning(
-                    "Gagal claim banned_hosting dari MDCP: status %d - %s",
-                    response.status_code, response.text[:200],
-                )
+            if not items:
                 return 0
-            rows = response.json()
+            new_domains: set[str] = set()
+            for item in items:
+                content, transfer_id = await self._client.download_file(item["id"])
+                try:
+                    await self._client.confirm_transfer(transfer_id, content)
+                except Exception as e:
+                    log.debug("Gagal confirm transfer banned_hosting broadcast: %s", e)
+                for line in content.decode("utf-8", errors="replace").splitlines():
+                    domain = line.strip().lower()
+                    if domain and domain not in self._domains:
+                        new_domains.add(domain)
         except Exception as e:
-            log.warning("Gagal claim banned_hosting dari MDCP: %s", e)
+            log.warning("Gagal sync banned_hosting dari MDCP: %s", e)
             return 0
 
-        new_domains = []
-        for row in rows:
-            domain = self._extract_domain(row.get("data", {}))
-            if not domain:
-                log.warning(
-                    "Baris banned_hosting tidak dikenali formatnya (dilewati): %s",
-                    row.get("data"),
-                )
-                continue
-            domain = domain.lower()
-            if domain not in self._domains:
-                self._domains.add(domain)
-                new_domains.append(domain)
-
         if new_domains:
+            self._domains |= new_domains
             with open(_BANNED_FILE, "a", encoding="utf-8") as f:
-                for domain in new_domains:
+                for domain in sorted(new_domains):
                     f.write(domain + "\n")
             log.info(
                 "Banned hosting: %d domain baru ditambahkan (total %d).",
@@ -139,6 +113,6 @@ class BannedHostingList:
     async def close(self) -> None:
         if self._client is not None:
             try:
-                await self._client.aclose()
+                await self._client.close()
             except Exception:
                 pass
