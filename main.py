@@ -29,6 +29,7 @@ def _collect_results(done, results: dict[str, bool]):
 
 async def _run_all(
     browser: BrowserManager, writer: ResultWriter, progress: Progress, banned: BannedHostingList,
+    recorder: UrlRandomRecorder,
 ) -> dict[str, bool]:
     """Proses SATU FILE .txt PENUH dulu (semua akunnya), baru kalau sudah
     selesai semua file itu DIHAPUS, lanjut ke file berikutnya - bukan
@@ -40,7 +41,6 @@ async def _run_all(
         return {}
 
     results: dict[str, bool] = {}
-    recorder = UrlRandomRecorder()
     for path in files:
         accounts = load_account_file(path)
         if not accounts:
@@ -65,6 +65,7 @@ async def run() -> dict[str, bool]:
     await browser.start()
     writer = None
     banned = BannedHostingList()
+    recorder = UrlRandomRecorder()
     try:
         writer = ResultWriter()
         progress = Progress()
@@ -72,7 +73,7 @@ async def run() -> dict[str, bool]:
         if banned.enabled:
             await banned.sync()
 
-        results = await _run_all(browser, writer, progress, banned)
+        results = await _run_all(browser, writer, progress, banned, recorder)
         writer.log_summary()
         cleanup_screenshot_tmp()
 
@@ -89,6 +90,7 @@ async def run() -> dict[str, bool]:
         if writer is not None:
             await writer.close()
         await banned.close()
+        await recorder.close()
         await browser.close()
 
 

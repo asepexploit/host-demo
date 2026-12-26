@@ -5,6 +5,9 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
+import httpx
+
+from config.settings import Settings
 from utils import setup_logger
 from utils.paths import DATA_DIR
 
@@ -145,11 +148,24 @@ class UrlRandomRecorder:
     dicatat ke data/url-random.txt (format 'domain -> url'). Berguna buat
     tahu domain mana yang panel/formnya sudah terbukti cocok dengan
     selector proyek ini. Duplikat (domain yang sama sudah pernah tercatat,
-    baik dari sesi ini atau run sebelumnya) di-skip - tidak ditulis dobel."""
+    baik dari sesi ini atau run sebelumnya) di-skip - tidak ditulis dobel.
+
+    TAMBAHAN di luar file lokal (BUKAN pengganti): domain BARU yang sama
+    juga dititipkan ke Tabel Data Host MDCP (MDCP_TABLE_API_KEY_URL_RANDOM)
+    sebagai {"domain": ..., "url": ...} - 2 kolom terpisah, bukan 1 string
+    gabungan "domain -> url". Kosong = fitur titip ke MDCP ini nonaktif
+    (file lokal tetap jalan seperti biasa)."""
 
     def __init__(self, path: str = _URL_RANDOM_PATH):
         self._path = path
         self._seen: set[str] = set()
+        self._client: httpx.AsyncClient | None = None
+        if Settings.MDCP_URL and Settings.MDCP_TABLE_API_KEY_URL_RANDOM:
+            self._client = httpx.AsyncClient(
+                base_url=Settings.MDCP_URL.rstrip("/") + "/api/v1",
+                headers={"X-API-Key": Settings.MDCP_TABLE_API_KEY_URL_RANDOM},
+                timeout=httpx.Timeout(15.0, read=30.0),
+            )
         self._load()
 
     def _load(self):
@@ -163,7 +179,7 @@ class UrlRandomRecorder:
                     if key:
                         self._seen.add(key)
 
-    def record(self, url: str):
+    async def record(self, url: str):
         site_key = _site_key_from_url(url)
         if not site_key or site_key in self._seen:
             return
@@ -172,3 +188,23 @@ class UrlRandomRecorder:
         with open(self._path, "a", encoding="utf-8") as f:
             f.write(f"{site_key} -> {url}\n")
         log.info("%s -> %s dicatat ke %s.", site_key, url, os.path.basename(self._path))
+
+        if self._client is not None:
+            try:
+                response = await self._client.post(
+                    "/tables/rows", json={"rows": [{"domain": site_key, "url": url}]},
+                )
+                if response.status_code >= 400:
+                    log.warning(
+                        "Gagal titip %s ke Tabel Data Host MDCP (url_random): status %d - %s",
+                        site_key, response.status_code, response.text[:200],
+                    )
+            except Exception as e:
+                log.warning("Gagal titip %s ke Tabel Data Host MDCP (url_random): %s", site_key, e)
+
+    async def close(self):
+        if self._client is not None:
+            try:
+                await self._client.aclose()
+            except Exception:
+                pass

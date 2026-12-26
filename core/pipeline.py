@@ -263,13 +263,13 @@ async def login_account(
             if await verifier.verify():
                 if await verifier.is_empty_account():
                     if recorder is not None:
-                        recorder.record(account.url)
+                        await recorder.record(account.url)
                     await progress.log(account, "empty")
                     return await _finish("empty")
                 shot = await capture_screenshot(page)
                 await writer.write(account, "success", shot)
                 if recorder is not None:
-                    recorder.record(account.url)
+                    await recorder.record(account.url)
                 await progress.log(account, "success")
                 return await _finish("success")
 

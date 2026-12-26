@@ -111,7 +111,11 @@ nomor baris di txt-nya).
 Setiap akun yang lolos sampai dashboard (status `success` atau `empty`)
 dicatat ke `data/url-random.txt` (format `domain -> url`) - berguna
 untuk tahu domain mana yang panel/form-nya sudah terbukti cocok dengan
-selector proyek ini.
+selector proyek ini. Domain BARU yang sama juga dititipkan ke Tabel
+Data Host MDCP (`MDCP_TABLE_API_KEY_URL_RANDOM`) sebagai 2 kolom
+terpisah - `{"domain": "example.com", "url": "https://example.com/login"}`,
+BUKAN 1 string gabungan seperti di file lokal. Kosongkan key-nya untuk
+menonaktifkan (file lokal tetap jalan seperti biasa).
 
 ## Arsitektur Browser
 
@@ -232,5 +236,6 @@ menonaktifkan (tidak ada akun yang di-skip).
 | `MDCP_TABLE_ENABLED` | true | Aktifkan/nonaktifkan titip hasil ke Tabel Data Host MDCP |
 | `MDCP_TABLE_API_KEY_SUCCESS_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success` |
 | `MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success_sepertinya` |
+| `MDCP_TABLE_API_KEY_URL_RANDOM` | (kosong = nonaktif) | Tabel tujuan url-random.txt, format `{domain, url}` |
 | `MDCP_TABLE_API_KEY_BANNED_HOSTING` | (kosong = nonaktif) | Tabel sumber domain banned (claim, arahnya BACA dari MDCP) |
 | `MDCP_BANNED_HOSTING_POLL_INTERVAL` | 300 | Detik jeda antar sync ulang (fallback) banned hosting selama worker.py jalan 24/7 |

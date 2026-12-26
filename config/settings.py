@@ -98,6 +98,9 @@ class Settings:
     MDCP_TABLE_ENABLED: bool = os.getenv("MDCP_TABLE_ENABLED", "true").lower() == "true"
     MDCP_TABLE_API_KEY_SUCCESS_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_SUCCESS_RANDOM", "")
     MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM", "")
+    # Tabel KHUSUS buat url-random.txt (domain yang terbukti cocok dengan
+    # selector proyek ini) - lihat config/accounts.py::UrlRandomRecorder.
+    MDCP_TABLE_API_KEY_URL_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_URL_RANDOM", "")
 
     # --- Banned Hosting (lihat core/banned_hosting.py) ---
     # Tabel MDCP KHUSUS berisi domain yang di-skip TOTAL (tidak pernah

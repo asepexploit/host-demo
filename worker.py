@@ -345,6 +345,7 @@ async def run_worker() -> None:
     finally:
         await writer.close()
         await banned.close()
+        await recorder.close()
         await browser.close()
         await client.close()
 
