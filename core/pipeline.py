@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 
 from config import Settings, Selectors, Account
+from core.banned_hosting import BannedHostingList
 from core.browser import BrowserManager, is_driver_dead
 from core.dedup import ProcessedLedger
 from core.mdcp_table_client import TableResultClient
@@ -127,13 +128,16 @@ class Progress:
         "success_sepertinya": "SUCCES (SEPERTINYA)",
         "empty": "DATA 0 (KOSONG)",
         "failed": "GAGAL",
+        "skipped": "DILEWATI",
     }
-    # merah = gagal, biru = kosong/tidak ada data, hijau = ada data (sukses)
+    # merah = gagal, biru = kosong/tidak ada data, hijau = ada data (sukses),
+    # abu-abu = dilewati (tidak pernah dicoba sama sekali)
     _COLOR = {
         "success": "\033[32m",
         "success_sepertinya": "\033[32m",
         "empty": "\033[34m",
         "failed": "\033[31m",
+        "skipped": "\033[90m",
     }
     _RESET = "\033[0m"
 
@@ -194,11 +198,13 @@ async def login_account(
     writer: ResultWriter,
     progress: Progress,
     ledger: ProcessedLedger | None = None,
+    banned: BannedHostingList | None = None,
 ) -> tuple[Account, str]:
     """Return (account, status) dengan status salah satu dari: 'success'
     (dashboard terkonfirmasi), 'success_sepertinya' (form hilang tapi
     dashboard tidak terdeteksi), 'empty' (dashboard terkonfirmasi tapi
-    Services=0 & Domains=0 - tidak disimpan), atau 'failed'.
+    Services=0 & Domains=0 - tidak disimpan), 'skipped' (domain di-banned,
+    TIDAK PERNAH dicoba login sama sekali), atau 'failed'.
 
     Begitu status-nya 'success'/'success_sepertinya', langsung ditulis ke
     file lewat writer.write() di sini juga - TIDAK menunggu akun lain
@@ -214,6 +220,13 @@ async def login_account(
         if ledger is not None:
             await ledger.mark_processed(account)
         return account, status
+
+    if banned is not None and banned.is_banned(account.url):
+        # Dicek PALING AWAL, SEBELUM semaphore/browser.new_page() sama
+        # sekali - akun di domain banned tidak boleh ikut antre slot
+        # MAX_PARALLEL atau buka tab Chrome, langsung dilewati.
+        await progress.log(account, "skipped", reason="banned_hosting")
+        return await _finish("skipped")
 
     async def _cleanup_context(context) -> None:
         # Dibungkus timeout PENDEK sendiri - kalau Chrome lagi macet total,
@@ -334,6 +347,7 @@ async def process_accounts(
     writer: ResultWriter,
     progress: Progress,
     ledger: ProcessedLedger | None = None,
+    banned: BannedHostingList | None = None,
 ) -> list[tuple[Account, str] | BaseException]:
     """Jalankan login_account buat semua akun secara paralel (dibatasi
     Settings.MAX_PARALLEL), browser-nya dipakai bareng (TIDAK dibuka/
@@ -350,7 +364,7 @@ async def process_accounts(
         log.info("%d akun, max %d paralel.", len(accounts), parallel)
 
     tasks = [
-        login_account(browser, acc, semaphore, writer, progress, ledger)
+        login_account(browser, acc, semaphore, writer, progress, ledger, banned)
         for acc in accounts
     ]
     return await asyncio.gather(*tasks, return_exceptions=True)

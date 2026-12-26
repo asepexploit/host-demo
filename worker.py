@@ -2,10 +2,12 @@ import asyncio
 import os
 import signal
 import sys
+import time
 
 from config import Settings, Account
 from config.accounts import _parse_line
 from core import BrowserManager
+from core.banned_hosting import BannedHostingList
 from core.dedup import ProcessedLedger
 from core.mdcp_client import MdcpClient
 from core.pipeline import ResultWriter, Progress, process_accounts, cleanup_screenshot_tmp
@@ -83,6 +85,7 @@ def _parse_extracted_content(text: str, filename: str) -> list[Account]:
 
 async def _recover_leftover_files(
     browser: BrowserManager, writer: ResultWriter, progress: Progress, ledger: ProcessedLedger,
+    banned: BannedHostingList,
 ) -> None:
     """Dipanggil sekali di awal run_worker(). Path yang tercatat di
     data/mdcp_pending.txt berarti file itu SUDAH didownload+disimpan dari
@@ -111,7 +114,7 @@ async def _recover_leftover_files(
         accounts = _parse_extracted_content(text, name)
         fresh = [acc for acc in accounts if not ledger.is_processed(acc)]
         if fresh:
-            await process_accounts(browser, fresh, writer, progress, ledger)
+            await process_accounts(browser, fresh, writer, progress, ledger, banned)
         try:
             os.remove(path)
         except Exception as e:
@@ -126,6 +129,7 @@ async def _process_batch(
     writer: ResultWriter,
     progress: Progress,
     files: list[dict],
+    banned: BannedHostingList,
 ) -> int:
     """Return jumlah akun BARU yang baru saja diproses di batch ini -
     dipakai run_worker() buat hitung kapan Chrome perlu di-restart
@@ -219,7 +223,7 @@ async def _process_batch(
     # 3) Proses semua akun baru dari batch ini sekaligus (satu browser
     # dipakai bareng, konkurensi diatur Settings.MAX_PARALLEL).
     if all_accounts:
-        await process_accounts(browser, all_accounts, writer, progress, ledger)
+        await process_accounts(browser, all_accounts, writer, progress, ledger, banned)
     else:
         log.info("Tidak ada akun baru di batch ini (semua duplikat atau file gagal dibaca).")
 
@@ -239,6 +243,7 @@ async def _process_batch(
 async def run_worker() -> None:
     client = MdcpClient()
     ledger = ProcessedLedger()
+    banned = BannedHostingList()
     browser = BrowserManager()
     await browser.start()
     writer = ResultWriter()
@@ -246,6 +251,11 @@ async def run_worker() -> None:
     # Hitungan akun KUMULATIF sejak Chrome ini dibuka (reset tiap kali
     # Chrome di-restart) - lihat Settings.MDCP_BROWSER_RESTART_INTERVAL.
     accounts_since_restart = 0
+    # Kapan terakhir claim_and_sync() banned_hosting dipanggil - worker
+    # ini jalan 24/7, jadi daftar banned-nya perlu di-refresh BERKALA
+    # (bukan cuma sekali di awal), supaya domain baru yang dipush ke MDCP
+    # setelah worker start tetap ke-pickup tanpa perlu restart worker.
+    last_banned_sync = 0.0
     try:
         log.info(
             "Worker MDCP Random aktif - antrian '%s', batch %d file, poll %ds.",
@@ -256,8 +266,18 @@ async def run_worker() -> None:
                 "Chrome bakal di-restart otomatis tiap %d akun diproses (safety net anti numpuk proses).",
                 Settings.MDCP_BROWSER_RESTART_INTERVAL,
             )
-        await _recover_leftover_files(browser, writer, progress, ledger)
+        if banned.enabled:
+            await banned.claim_and_sync()
+            last_banned_sync = time.monotonic()
+        await _recover_leftover_files(browser, writer, progress, ledger, banned)
         while True:
+            if (
+                banned.enabled
+                and time.monotonic() - last_banned_sync >= Settings.MDCP_BANNED_HOSTING_POLL_INTERVAL
+            ):
+                await banned.claim_and_sync()
+                last_banned_sync = time.monotonic()
+
             try:
                 files = await client.list_files(
                     Settings.MDCP_CATEGORY, Settings.MDCP_FOLDER_QUEUE_RANDOM, Settings.MDCP_BATCH_SIZE,
@@ -285,7 +305,7 @@ async def run_worker() -> None:
 
             log.info("Ambil %d file dari antrian '%s'.", len(files), Settings.MDCP_FOLDER_QUEUE_RANDOM)
             try:
-                processed = await _process_batch(client, ledger, browser, writer, progress, files)
+                processed = await _process_batch(client, ledger, browser, writer, progress, files, banned)
             except Exception as e:
                 # _process_batch() SEBELUMNYA tidak dibungkus try/except SAMA
                 # SEKALI di sini - exception apa pun yang lolos dari dalamnya
@@ -317,6 +337,7 @@ async def run_worker() -> None:
                 accounts_since_restart = 0
     finally:
         await writer.close()
+        await banned.close()
         await browser.close()
         await client.close()
 

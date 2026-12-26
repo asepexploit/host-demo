@@ -26,7 +26,8 @@ host-random/
 │   ├── pipeline.py            # Logic login per akun + penulisan hasil
 │   ├── dedup.py               # Ledger anti-duplikat (data/sudah_diproses.txt) - dipakai worker.py
 │   ├── mdcp_client.py         # Client API Master Data Control Panel (list/download/confirm/delete file)
-│   └── mdcp_table_client.py   # Titip hasil ke Tabel Data Host MDCP
+│   ├── mdcp_table_client.py   # Titip hasil ke Tabel Data Host MDCP
+│   └── banned_hosting.py      # Daftar domain yang di-skip total (claim dari Tabel Data Host MDCP)
 ├── modules/
 │   ├── login.py         # Login handler dengan retry
 │   └── dashboard.py     # Verifikasi dashboard (Services/Domains)
@@ -39,6 +40,7 @@ host-random/
 │   ├── situs-berhasil.txt    # Dicatat otomatis - domain yang terbukti cocok
 │   ├── sudah_diproses.txt    # Ledger anti-duplikat - mode worker
 │   ├── mdcp_pending.txt      # File sisa worker yang belum tuntas (recovery crash)
+│   ├── banned_hosting.txt    # Cache domain banned (menumpuk permanen, hasil claim dari MDCP)
 │   └── hasil/
 │       ├── success/             # url|username|password (dashboard terkonfirmasi)
 │       └── success-sepertinya/  # form hilang tapi dashboard belum terkonfirmasi
@@ -98,6 +100,7 @@ python worker.py
 | `success_sepertinya` | Form login hilang, dashboard belum terdeteksi, tidak ada `login_error`/`two_fa` | `data/hasil/success-sepertinya/*.txt` |
 | `empty` | Dashboard terdeteksi tapi tile Services & Domains sama-sama 0 | Tidak disimpan |
 | `failed` | Username/password masih ada setelah submit, `login_error`/`two_fa`/Cloudflare challenge terdeteksi, atau error lain | Tidak disimpan |
+| `skipped` | Domain akun ada di `data/banned_hosting.txt` - TIDAK PERNAH dicoba login sama sekali | Tidak disimpan |
 
 Format baris file hasil: `url|username|password`. Kalau `SCREENSHOT=true`
 di `.env`, formatnya jadi `nomor|url|username|password` dan tiap akun
@@ -171,6 +174,33 @@ Kalau pengiriman ke MDCP gagal (key kosong/salah, network error, dst),
 cuma dicatat sebagai `WARNING` di log - **tidak pernah** menggagalkan
 proses login yang sedang berjalan.
 
+## Banned Hosting (domain yang tidak pernah dicek)
+
+Arahnya KEBALIKAN dari fitur di atas: alih-alih nulis hasil KE MDCP, ini
+BACA (claim) daftar domain banned DARI MDCP lewat `core/banned_hosting.py`.
+
+Fitur "Tabel Data Host" MDCP itu **antrian sekali-ambil** (`POST
+/api/v1/tables/rows/claim`) - bukan tabel yang bisa dibaca ulang. Sekali
+satu baris di-claim, status-nya permanen jadi `taken` dan tidak akan
+pernah muncul lagi di claim berikutnya, dari proses mana pun. Jadi alurnya:
+
+1. Tiap kali sync (sekali di awal `main.py`, atau berkala tiap
+   `MDCP_BANNED_HOSTING_POLL_INTERVAL` detik selama `worker.py` jalan
+   24/7), domain yang BARU ter-claim ditambahkan **permanen** ke
+   `data/banned_hosting.txt` - menumpuk terus, tidak pernah dihapus
+   (kalau tidak disimpan lokal, datanya hilang selamanya karena sudah
+   diambil dari antrian MDCP).
+2. **Sebelum** akun mana pun diproses (sebelum browser dibuka sama
+   sekali), URL-nya dicocokkan ke isi `data/banned_hosting.txt` -
+   **substring match** (mis. domain banned `changeip.com` bikin URL APA
+   PUN yang mengandung teks itu ikut ter-skip, bukan cuma yang persis
+   sama).
+3. Yang cocok langsung berstatus `skipped` - tidak buka tab, tidak
+   antre slot `MAX_PARALLEL`, tidak disimpan ke mana pun.
+
+Kosongkan `MDCP_TABLE_API_KEY_BANNED_HOSTING` di `.env` untuk
+menonaktifkan (tidak ada akun yang di-skip).
+
 ## Konfigurasi (.env)
 
 | Variable | Default | Keterangan |
@@ -199,3 +229,5 @@ proses login yang sedang berjalan.
 | `MDCP_TABLE_ENABLED` | true | Aktifkan/nonaktifkan titip hasil ke Tabel Data Host MDCP |
 | `MDCP_TABLE_API_KEY_SUCCESS_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success` |
 | `MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM` | (kosong = nonaktif) | Tabel tujuan hasil `success_sepertinya` |
+| `MDCP_TABLE_API_KEY_BANNED_HOSTING` | (kosong = nonaktif) | Tabel sumber domain banned (claim, arahnya BACA dari MDCP) |
+| `MDCP_BANNED_HOSTING_POLL_INTERVAL` | 300 | Detik jeda antar sync ulang banned hosting selama worker.py jalan 24/7 |

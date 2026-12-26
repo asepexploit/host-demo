@@ -10,6 +10,7 @@ from config import (
     SuccessSiteRecorder,
 )
 from core import BrowserManager
+from core.banned_hosting import BannedHostingList
 from core.pipeline import ResultWriter, Progress, process_accounts, cleanup_screenshot_tmp
 from utils import setup_logger
 
@@ -26,7 +27,9 @@ def _collect_results(done, results: dict[str, bool]):
             results[label] = status != "failed"
 
 
-async def _run_all(browser: BrowserManager, writer: ResultWriter, progress: Progress) -> dict[str, bool]:
+async def _run_all(
+    browser: BrowserManager, writer: ResultWriter, progress: Progress, banned: BannedHostingList,
+) -> dict[str, bool]:
     """Proses SATU FILE .txt PENUH dulu (semua akunnya), baru kalau sudah
     selesai semua file itu DIHAPUS, lanjut ke file berikutnya - bukan
     digabung-acak semua file sekaligus. Supaya run berikutnya tidak
@@ -45,7 +48,7 @@ async def _run_all(browser: BrowserManager, writer: ResultWriter, progress: Prog
             continue
 
         log.info("Proses %s (%d akun)...", path, len(accounts))
-        done = await process_accounts(browser, accounts, writer, progress)
+        done = await process_accounts(browser, accounts, writer, progress, banned=banned)
         _collect_results(done, results)
         for item in done:
             if isinstance(item, BaseException):
@@ -61,11 +64,15 @@ async def run() -> dict[str, bool]:
     browser = BrowserManager()
     await browser.start()
     writer = None
+    banned = BannedHostingList()
     try:
         writer = ResultWriter()
         progress = Progress()
 
-        results = await _run_all(browser, writer, progress)
+        if banned.enabled:
+            await banned.claim_and_sync()
+
+        results = await _run_all(browser, writer, progress, banned)
         writer.log_summary()
         cleanup_screenshot_tmp()
 
@@ -77,10 +84,11 @@ async def run() -> dict[str, bool]:
         return results
     finally:
         # WAJIB finally: kalau tidak, exception/cancel (mis. Ctrl+C) di atas
-        # bikin koneksi httpx TableResultClient/proses Chromium tidak
-        # pernah ditutup rapi.
+        # bikin koneksi httpx TableResultClient/BannedHostingList/proses
+        # Chromium tidak pernah ditutup rapi.
         if writer is not None:
             await writer.close()
+        await banned.close()
         await browser.close()
 
 

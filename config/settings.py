@@ -98,3 +98,13 @@ class Settings:
     MDCP_TABLE_ENABLED: bool = os.getenv("MDCP_TABLE_ENABLED", "true").lower() == "true"
     MDCP_TABLE_API_KEY_SUCCESS_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_SUCCESS_RANDOM", "")
     MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM: str = os.getenv("MDCP_TABLE_API_KEY_SEPERTINYA_RANDOM", "")
+
+    # --- Banned Hosting (lihat core/banned_hosting.py) ---
+    # Tabel MDCP KHUSUS berisi domain yang di-skip TOTAL (tidak pernah
+    # dicoba login sama sekali) - BEDA arah dari 2 key di atas (yang itu
+    # NULIS hasil ke MDCP, ini BACA/claim daftar domain banned DARI MDCP).
+    # Kosong = fitur ini nonaktif (tidak ada akun yang di-skip).
+    MDCP_TABLE_API_KEY_BANNED_HOSTING: str = os.getenv("MDCP_TABLE_API_KEY_BANNED_HOSTING", "")
+    # Detik jeda antar sync ulang (claim batch baru) selama worker.py jalan
+    # 24/7 - tidak relevan buat main.py (cuma sync sekali di awal).
+    MDCP_BANNED_HOSTING_POLL_INTERVAL: int = int(os.getenv("MDCP_BANNED_HOSTING_POLL_INTERVAL", "300"))
