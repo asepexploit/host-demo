@@ -249,6 +249,38 @@ belum didukung (dengan alasan jelas, bukan lupa):
 - demo8 domains: genuinely tidak ada tile Domains sama sekali di panel
   ini (cuma 3 tile: Services/Tickets/Invoices) - services=3 sudah benar.
 
+## Rapi-rapi struktur (lanjutan, diminta user "ya" untuk prioritas #1-4)
+
+Urutan prioritas yang disarankan & disetujui user: (1) `contoh/` belum ada
+di `host-demo` padahal `random/tools/check_demos.py` butuh itu, (2) block-
+detection random/ belum di-wire ke shared/, (3) 2 repo lama masih hidup
+terpisah, (4) tidak ada README root.
+
+**#1 - SELESAI tapi DIBATALKAN sebagian (keputusan penting user):**
+Sempat copy `random/contoh/` (29 demo) + fix sys.path `check_demos.py` -
+BERHASIL jalan lokal. TAPI saat push, sistem OTOMATIS blokir dengan alasan
+"Sensitive Information Leakage" - masuk akal, karena `contoh/` bukan data
+sintetis, isinya 29 halaman dashboard WHMCS hasil "Save As" dari AKUN
+NYATA (bisa ada domain/data pihak ketiga asli). User lalu bilang eksplisit
+"jangan push dong itu contoh". Keputusan final:
+- Commit yang sudah terlanjur dibuat (`498597d`) di-`git reset --soft`
+  (BELUM sempat ke-push ke remote, jadi aman di-reset tanpa rewrite
+  histori publik).
+- `random/contoh/` masuk `.gitignore` root - folder TETAP ADA di disk
+  lokal (tools/check_demos.py masih bisa jalan lokal buat testing), TAPI
+  TIDAK PERNAH masuk git/GitHub lagi.
+- Fix sys.path di `random/tools/check_demos.py` (nambah host-demo/ root,
+  bukan cuma random/ root) TETAP disimpan - ini bukan bagian yang
+  bermasalah.
+- **Konsekuensi penting**: `random/tools/check_demos.py` SEKARANG cuma
+  bisa jalan di mesin yang SUDAH punya folder `random/contoh/` lokal
+  (manual copy dari `host-random/contoh/` yang asli, atau sumber lain) -
+  TIDAK otomatis tersedia kalau `host-demo` di-clone fresh di mesin lain.
+  Ini trade-off yang SENGAJA diterima demi keamanan data pihak ketiga.
+
+Status #2, #3, #4 di atas: BELUM dikerjakan, masih di bagian "Yang
+SENGAJA TIDAK dipaksa jadi shared" / "Keputusan terbuka" di bawah.
+
 ## Keputusan terbuka / belum dijawab user
 - `contoh/` (29 demo HTML, ~55MB) masih belum diputuskan: commit permanen
   ke git sebagai regression set, atau tetap local-only? Perlu salinan ini
