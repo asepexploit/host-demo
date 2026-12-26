@@ -117,13 +117,35 @@ class BannedHostingList:
                 new_domains.append(domain)
 
         if new_domains:
-            with open(_BANNED_FILE, "a", encoding="utf-8") as f:
-                for domain in new_domains:
-                    f.write(domain + "\n")
-            log.info(
-                "Banned hosting: %d domain baru ditambahkan (total %d).",
-                len(new_domains), len(self._domains),
-            )
+            # WAJIB makedirs dulu - domain ini SUDAH TERLANJUR di-claim dari
+            # MDCP (permanen hilang dari antrian di sana, tidak bisa diambil
+            # ulang). Kalau folder data/ belum ada (instalasi baru) dan ini
+            # open() langsung tanpa makedirs, FileNotFoundError bikin domain
+            # yang baru di-claim itu GAGAL tersimpan di mana pun - hilang
+            # selamanya, bukan cuma gagal nulis biasa yang bisa diulang.
+            try:
+                os.makedirs(os.path.dirname(_BANNED_FILE), exist_ok=True)
+                with open(_BANNED_FILE, "a", encoding="utf-8") as f:
+                    for domain in new_domains:
+                        f.write(domain + "\n")
+                log.info(
+                    "Banned hosting: %d domain baru ditambahkan (total %d).",
+                    len(new_domains), len(self._domains),
+                )
+            except OSError as e:
+                # self._domains SUDAH kadung ditambahin di atas - domainnya
+                # tetap aktif dipakai is_banned() buat sisa proses INI, cuma
+                # TIDAK tersimpan ke disk - kalau proses ini restart, domain
+                # ini akan ke-claim lagi (baris claim barunya sudah "taken"
+                # permanen, mustahil claim ulang) TAPI tidak akan pernah
+                # ketahuan lagi. Makanya ini WAJIB diteriakkan sebagai ERROR
+                # kencang, bukan warning biasa.
+                log.error(
+                    "GAGAL SIMPAN %d domain banned yang BARU SAJA DI-CLAIM dari MDCP "
+                    "(sudah permanen hilang dari antrian MDCP, TIDAK BISA diambil "
+                    "ulang) ke %s: %s - domain: %s",
+                    len(new_domains), _BANNED_FILE, e, new_domains,
+                )
 
         return len(new_domains)
 
