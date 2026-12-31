@@ -3,6 +3,7 @@
 import asyncio
 import os
 import random
+import subprocess
 import sys
 import time
 
@@ -41,6 +42,33 @@ from app.whmcs import check_whmcs_admin
 init(autoreset=True)
 
 
+def _cleanup_stray_chromium() -> None:
+    """Kill leftover Chromium processes yang bisa bikin hang."""
+    if sys.platform == "win32":
+        try:
+            # Windows: taskkill chrome/chromium processes
+            subprocess.run(
+                ["taskkill", "/F", "/IM", "chrome.exe"],
+                capture_output=True,
+                timeout=5
+            )
+            subprocess.run(
+                ["taskkill", "/F", "/IM", "chromium.exe"],
+                capture_output=True,
+                timeout=5
+            )
+        except Exception as e:
+            # Silent fail - tidak critical
+            pass
+    else:
+        try:
+            # Unix: pkill chrome/chromium
+            subprocess.run(["pkill", "-9", "chrome"], capture_output=True, timeout=5)
+            subprocess.run(["pkill", "-9", "chromium"], capture_output=True, timeout=5)
+        except Exception:
+            pass
+
+
 async def main() -> None:
     print(Fore.CYAN + "[*] Memulai Continuous Mode untuk Checker...")
 
@@ -58,9 +86,21 @@ async def main() -> None:
     last_banned_sync = 0.0
 
     while True:
+        # Bersihkan Chromium stray processes sebelum run baru
+        _cleanup_stray_chromium()
+
         mdcp_batch_paths: list[str] = []
         if mdcp_configured():
-            mdcp_batch_paths = await asyncio.to_thread(pull_mdcp_batch)
+            try:
+                mdcp_batch_paths = await asyncio.wait_for(
+                    asyncio.to_thread(pull_mdcp_batch),
+                    timeout=30.0
+                )
+            except asyncio.TimeoutError:
+                print(Fore.YELLOW + "[!] MDCP: timeout saat pull batch — skip dan lanjut...")
+            except Exception as e:
+                print(Fore.YELLOW + f"[!] MDCP: error pull batch ({e}) — skip dan lanjut...")
+
             if not mdcp_batch_paths:
                 print(Fore.YELLOW + f"[!] MDCP: antrian kosong — menunggu {MDCP_POLL_INTERVAL}s...")
                 await asyncio.sleep(MDCP_POLL_INTERVAL)
@@ -69,14 +109,30 @@ async def main() -> None:
         if mdcp_host_formatted_configured() and (
             time.monotonic() - last_host_formatted_sync >= MDCP_HOST_FORMATTED_POLL_INTERVAL
         ):
-            await asyncio.to_thread(sync_host_formatted)
-            last_host_formatted_sync = time.monotonic()
+            try:
+                await asyncio.wait_for(
+                    asyncio.to_thread(sync_host_formatted),
+                    timeout=30.0
+                )
+                last_host_formatted_sync = time.monotonic()
+            except asyncio.TimeoutError:
+                print(Fore.YELLOW + "[!] host_formatted_sync: timeout — skip sampai interval berikutnya...")
+            except Exception as e:
+                print(Fore.YELLOW + f"[!] host_formatted_sync: error ({e}) — skip...")
 
         if banned.enabled and (
             time.monotonic() - last_banned_sync >= MDCP_BANNED_HOSTING_POLL_INTERVAL
         ):
-            await asyncio.to_thread(banned.sync)
-            last_banned_sync = time.monotonic()
+            try:
+                await asyncio.wait_for(
+                    asyncio.to_thread(banned.sync),
+                    timeout=30.0
+                )
+                last_banned_sync = time.monotonic()
+            except asyncio.TimeoutError:
+                print(Fore.YELLOW + "[!] banned_hosting_sync: timeout — skip sampai interval berikutnya...")
+            except Exception as e:
+                print(Fore.YELLOW + f"[!] banned_hosting_sync: error ({e}) — skip...")
 
         try:
             if not os.path.exists(HOST_FILE):
@@ -130,25 +186,34 @@ async def main() -> None:
                     + f"\n  {len(whmcs_check_urls)} URL WHMCS ADMIN UNTUK DICEK\n"
                 )
 
-            async with async_playwright() as p:
-                browser = await p.chromium.launch(headless=HEADLESS, args=BROWSER_ARGS)
-
-                tasks = []
-                for domain, admin_url, whmcs_user, whmcs_pass in whmcs_check_urls:
-                    tasks.append(
-                        check_whmcs_admin(
-                            browser, domain, admin_url, whmcs_user, whmcs_pass, sem
-                        )
-                    )
-                for domain, url, username, password in tasks_to_run:
-                    tasks.append(
-                        process_target(
-                            browser, domain, url, username, password, sem, checked_accounts
-                        )
+            browser = None
+            try:
+                async with async_playwright() as p:
+                    # Timeout untuk launch browser - jika lebih dari 30s, skip
+                    browser = await asyncio.wait_for(
+                        p.chromium.launch(headless=HEADLESS, args=BROWSER_ARGS),
+                        timeout=30.0
                     )
 
-                await asyncio.gather(*tasks)
-                await browser.close()
+                    tasks = []
+                    for domain, admin_url, whmcs_user, whmcs_pass in whmcs_check_urls:
+                        tasks.append(
+                            check_whmcs_admin(
+                                browser, domain, admin_url, whmcs_user, whmcs_pass, sem
+                            )
+                        )
+                    for domain, url, username, password in tasks_to_run:
+                        tasks.append(
+                            process_target(
+                                browser, domain, url, username, password, sem, checked_accounts
+                            )
+                        )
+
+                    # Timeout untuk seluruh gather - jika task melebihi ini, cancel semuanya
+                    await asyncio.wait_for(asyncio.gather(*tasks), timeout=TIMEOUT_MS * len(tasks_to_run + whmcs_check_urls) / 1000 + 60)
+
+                    # Timeout untuk close browser
+                    await asyncio.wait_for(browser.close(), timeout=10.0)
 
                 print(Fore.CYAN + Style.BRIGHT + "\n" + "=" * 60)
                 print(
@@ -157,13 +222,35 @@ async def main() -> None:
                     + f"  SELESAI! {state.total_tasks} akun dicek | {state.screenshot_counter} tersimpan"
                 )
                 print(Fore.CYAN + Style.BRIGHT + "=" * 60 + "\n")
+            except asyncio.TimeoutError:
+                print(Fore.RED + "[!] ⏱️  Timeout saat menjalankan tasks. Browser ditutup paksa...")
+                if browser:
+                    try:
+                        await asyncio.wait_for(browser.close(), timeout=5.0)
+                    except (asyncio.TimeoutError, Exception):
+                        pass
+            except Exception as e:
+                print(Fore.RED + f"[!] Error saat menjalankan browser: {e}")
+                if browser:
+                    try:
+                        await asyncio.wait_for(browser.close(), timeout=5.0)
+                    except (asyncio.TimeoutError, Exception):
+                        pass
         finally:
             # Batch MDCP (kalau ada) SELALU dibersihkan di sini - baru setelah
             # semua akun di dalamnya selesai diproses (atau dilewati karena
             # HOST_FILE/target belum siap) - supaya tidak ditarik ulang terus-
             # menerus di putaran berikutnya.
             if mdcp_batch_paths:
-                await asyncio.to_thread(cleanup_local_batch, mdcp_batch_paths)
+                try:
+                    await asyncio.wait_for(
+                        asyncio.to_thread(cleanup_local_batch, mdcp_batch_paths),
+                        timeout=15.0
+                    )
+                except asyncio.TimeoutError:
+                    print(Fore.YELLOW + "[!] cleanup_local_batch: timeout — files mungkin tidak terhapus")
+                except Exception as e:
+                    print(Fore.YELLOW + f"[!] cleanup_local_batch: error ({e}) — files mungkin tidak terhapus")
 
         await asyncio.sleep(IDLE_SLEEP_SECONDS)
 
