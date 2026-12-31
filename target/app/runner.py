@@ -210,7 +210,8 @@ async def main() -> None:
                         )
 
                     # Timeout untuk seluruh gather - jika task melebihi ini, cancel semuanya
-                    await asyncio.wait_for(asyncio.gather(*tasks), timeout=TIMEOUT_MS * len(tasks_to_run + whmcs_check_urls) / 1000 + 60)
+                    num_tasks = len(tasks_to_run) + len(whmcs_check_urls)
+                    await asyncio.wait_for(asyncio.gather(*tasks), timeout=TIMEOUT_MS * num_tasks / 1000 + 60)
 
                     # Timeout untuk close browser
                     await asyncio.wait_for(browser.close(), timeout=10.0)
